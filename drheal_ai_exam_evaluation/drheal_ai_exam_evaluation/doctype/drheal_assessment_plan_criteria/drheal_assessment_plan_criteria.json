@@ -1,0 +1,30 @@
+{
+ "doctype": "DocType",
+ "name": "Drheal Assessment Plan Criteria",
+ "module": "Drheal AI Exam Evaluation",
+ "engine": "InnoDB",
+ "istable": 1,
+ "editable_grid": 1,
+ "field_order": [
+  "assessment_criteria",
+  "maximum_score"
+ ],
+ "fields": [
+  {
+   "fieldname": "assessment_criteria",
+   "fieldtype": "Data",
+   "label": "Criterion",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "maximum_score",
+   "fieldtype": "Float",
+   "label": "Maximum Score",
+   "reqd": 1,
+   "in_list_view": 1
+  }
+ ],
+ "permissions": [],
+ "quick_entry": 1
+}

@@ -1,0 +1,16 @@
+{
+ "doctype": "Page",
+ "name": "drheal-question-paper-generator",
+ "page_name": "drheal-question-paper-generator",
+ "title": "AI Question Paper Generator",
+ "module": "Drheal AI Exam Evaluation",
+ "standard": "Yes",
+ "system_page": 0,
+ "roles": [
+  {"role":"System Manager"},
+  {"role":"HR Manager"},
+  {"role":"HR User"},
+  {"role":"Exam Controller"},
+  {"role":"Head Examiner"}
+ ]
+}

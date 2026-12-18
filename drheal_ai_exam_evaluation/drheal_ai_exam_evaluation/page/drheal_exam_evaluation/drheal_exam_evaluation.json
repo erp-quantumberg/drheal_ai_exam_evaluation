@@ -1,0 +1,35 @@
+{
+ "content": null,
+ "creation": "2026-12-07 00:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "idx": 0,
+ "modified": "2026-12-07 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Drheal AI Exam Evaluation",
+ "name": "drheal-exam-evaluation",
+ "owner": "Administrator",
+ "page_name": "drheal-exam-evaluation",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "HR Manager"
+  },
+  {
+   "role": "HR User"
+  },
+  {
+   "role": "Exam Controller"
+  },
+  {
+   "role": "Head Examiner"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "Drheal Exam Evaluation"
+}

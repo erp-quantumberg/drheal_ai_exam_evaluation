@@ -1,0 +1,23 @@
+[
+ {
+  "doctype": "Role",
+  "name": "Exam Controller",
+  "role_name": "Exam Controller",
+  "desk_access": 1,
+  "disabled": 0
+ },
+ {
+  "doctype": "Role",
+  "name": "Head Examiner",
+  "role_name": "Head Examiner",
+  "desk_access": 1,
+  "disabled": 0
+ },
+ {
+  "doctype": "Role",
+  "name": "Evaluator",
+  "role_name": "Evaluator",
+  "desk_access": 1,
+  "disabled": 0
+ }
+]

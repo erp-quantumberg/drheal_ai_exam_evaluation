@@ -1,0 +1,96 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "allow_rename": 1,
+ "creation": "2026-12-04 15:06:18.173704",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "ai_provider_settings_section",
+  "provider_name",
+  "api_key",
+  "model_name",
+  "api_base_url",
+  "column_break_zjem",
+  "enabled",
+  "default_provider",
+  "description"
+ ],
+ "fields": [
+  {
+   "fieldname": "ai_provider_settings_section",
+   "fieldtype": "Section Break",
+   "label": "Drheal AI Provider Settings"
+  },
+  {
+   "fieldname": "provider_name",
+   "fieldtype": "Select",
+   "label": "Provider Name",
+   "options": "OpenAI\nGoogle AI Studio\nOpenRouter\nOpenCode Agent\nNotebook LM\nGroq"
+  },
+  {
+   "fieldname": "api_key",
+   "fieldtype": "Data",
+   "label": "API Key"
+  },
+  {
+   "fieldname": "model_name",
+   "fieldtype": "Select",
+   "label": "Model Name",
+   "description": "Save the provider settings, then fetch models available to this API key."
+  },
+  {
+   "fieldname": "api_base_url",
+   "fieldtype": "Data",
+   "label": "API Base URL"
+  },
+  {
+   "fieldname": "column_break_zjem",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "default": "0",
+   "fieldname": "default_provider",
+   "fieldtype": "Check",
+   "label": "Default Provider"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-04 15:13:45.054773",
+ "modified_by": "Administrator",
+ "module": "Drheal AI Exam Evaluation",
+ "name": "Drheal AI Provider Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
