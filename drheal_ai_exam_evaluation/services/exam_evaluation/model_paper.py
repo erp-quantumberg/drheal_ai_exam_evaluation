@@ -116,7 +116,7 @@ def get_generator_dashboard(employee_group=None, assessment_plan=None):
 		),
 		"assessment_plans": frappe.get_list(
 			"Drheal Assessment Plan",
-			fields=["name", "assessment_name", "employee_group", "department", "maximum_assessment_score", "schedule_date"],
+			fields=["name", "assessment_name", "employee_group", "department", "maximum_assessment_score"],
 			order_by="modified desc", limit_page_length=500,
 		),
 		"recent_papers": frappe.get_list(

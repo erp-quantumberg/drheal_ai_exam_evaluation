@@ -13,6 +13,7 @@ from . import native_workflow
 from . import model_paper as model_paper_service
 from . import preprocessing as preprocessing_service
 from . import question_paper as paper_service
+from . import reevaluation as reevaluation_service
 from . import retrieval
 from .documents import get_file_document, validate_upload
 from .permissions import check_doc, check_doctype, require_reviewer, require_teacher, require_user
@@ -30,7 +31,7 @@ def get_filter_options():
 		"assessment_plans": frappe.get_list(
 			"Drheal Assessment Plan",
 			fields=["name", "assessment_name", "department", "employee_group", "maximum_assessment_score", "custom_question_paper", "custom_question_paper_status", "custom_reference_answer_file"],
-			order_by="schedule_date desc",
+			order_by="modified desc",
 			limit_page_length=500,
 		),
 	}
@@ -227,6 +228,15 @@ def generate_native_evaluation(assessment_plan, mode, employee=None, retry_queue
 def get_native_result_roster(assessment_plan, mode, employee=None):
 	return native_workflow.get_result_roster(assessment_plan, mode, employee)
 
+
+@frappe.whitelist(methods=["POST"])
+def extract_native_question_paper(assessment_plan, retry_queued=0, force=0):
+	return native_workflow.enqueue_assessment_plan_paper(
+		assessment_plan,
+		retry_queued=bool(cint(retry_queued)),
+		force=bool(cint(force)),
+	)
+
 @frappe.whitelist()
 def get_cohort_analysis(assessment_plan):
 	require_teacher()
@@ -234,7 +244,38 @@ def get_cohort_analysis(assessment_plan):
 
 @frappe.whitelist()
 def get_native_result_review(assessment_result):
-	return native_workflow.get_result_review(assessment_result)
+	review = native_workflow.get_result_review(assessment_result)
+	result = frappe.get_doc("Drheal Assessment Result", assessment_result)
+	review.update(reevaluation_service.get_review_state(result))
+	return review
+
+
+@frappe.whitelist(methods=["POST"])
+def start_native_reevaluation(assessment_result, deduction_rules=None, evaluator_instructions=None):
+	return reevaluation_service.enqueue_reevaluation(
+		assessment_result,
+		deduction_rules=deduction_rules,
+		evaluator_instructions=evaluator_instructions,
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def start_native_reevaluation_group(assessment_plan, deduction_rules=None, evaluator_instructions=None):
+	return reevaluation_service.enqueue_reevaluation_group(
+		assessment_plan,
+		deduction_rules=deduction_rules,
+		evaluator_instructions=evaluator_instructions,
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def save_native_reevaluation(assessment_result, revision_number):
+	return reevaluation_service.save_reevaluation(assessment_result, revision_number)
+
+
+@frappe.whitelist(methods=["POST"])
+def approve_native_reevaluation(assessment_result, revision_number):
+	return reevaluation_service.approve_reevaluation(assessment_result, revision_number)
 
 @frappe.whitelist()
 def prepare_native_answer_sheet_pages(assessment_result):

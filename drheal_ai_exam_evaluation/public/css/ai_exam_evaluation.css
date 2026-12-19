@@ -337,6 +337,23 @@
 	white-space: nowrap;
 }
 
+.qae-roster-status {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 3px;
+}
+
+.qae-reevaluation-row-status {
+	max-width: 116px;
+	color: #6742a7;
+	font-size: 8px;
+	line-height: 1.25;
+	text-align: right;
+	white-space: normal;
+}
+
 .qae-status {
 	justify-self: end;
 	padding: 4px 7px;
@@ -379,6 +396,10 @@
 }
 
 .qae-roster-footer .qae-evaluate-group {
+	grid-column: 1 / -1;
+}
+
+.qae-roster-footer .qae-reevaluate-group {
 	grid-column: 1 / -1;
 }
 
@@ -1035,3 +1056,16 @@
 .qae-page-viewer-stage.zoomed{display:block;text-align:left}
 .qae-page-viewer-image.zoomed{max-width:none;max-height:none;margin:0;cursor:zoom-out}
 @media(max-width:700px){.qae-page-viewer .modal-dialog{width:96vw;margin:2vh auto}.qae-page-viewer-stage{height:calc(96vh - 130px)}}
+
+.qae-reevaluation-panel{margin:12px 0 16px;padding:14px;border:1px solid var(--border-color,#e5e7eb);border-radius:12px;background:var(--card-bg,#fff)}
+.qae-reevaluation-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.qae-reevaluation-heading h3{margin:0}
+.qae-reevaluation-progress{display:flex;align-items:center;gap:8px;margin:12px 0;padding:10px 12px;border-radius:8px;background:#f4edff;color:#5429a4;font-weight:600}
+.qae-reevaluation-revision{margin-top:10px;border:1px solid var(--border-color,#e5e7eb);border-radius:9px;background:#fff}.qae-reevaluation-revision>summary{padding:11px 13px;cursor:pointer;font-weight:650}
+.qae-reevaluation-summary{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:8px;padding:0 12px 12px}.qae-reevaluation-summary>div{display:flex;flex-direction:column;gap:4px;padding:9px;border-radius:8px;background:#f7f3fc}.qae-reevaluation-summary span{color:var(--text-muted,#777);font-size:12px}
+.qae-reevaluation-revision>p{padding:0 12px}.qae-reevaluation-table{width:calc(100% - 24px);margin:0 12px 12px;border-collapse:collapse}.qae-reevaluation-table th,.qae-reevaluation-table td{padding:8px;border-bottom:1px solid var(--border-color,#ece7f2);text-align:left;vertical-align:top}.qae-reevaluation-table th{background:#f5f1fa;font-size:12px}.qae-reevaluation-table ul{margin:0;padding-left:18px}.qae-reevaluation-table details{margin-top:6px}
+.qae-reevaluation-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 12px 12px}.qae-reevaluation-actions>span{color:var(--text-muted,#777);font-size:12px}
+.qae-reevaluation-config{max-height:min(70vh,760px);overflow:auto;padding:2px 4px}.qae-reevaluation-config>p{margin-bottom:12px;color:var(--text-muted,#777)}.qae-reevaluation-config h4{margin:14px 0 8px}
+.qae-rule-table-scroll{max-width:100%;overflow:auto}.qae-deduction-rule-table{width:100%;border-collapse:collapse}.qae-deduction-rule-table th,.qae-deduction-rule-table td{padding:7px;border-bottom:1px solid var(--border-color,#ece7f2);text-align:left;vertical-align:middle}.qae-deduction-rule-table th{position:sticky;top:0;background:#f5f1fa;z-index:1;font-size:12px}.qae-deduction-rule-row input[type=number]{width:100px}.qae-deduction-rule-row input[type=text]{min-width:170px;width:100%}.qae-deduction-rule-row input[type=checkbox]{width:16px;height:16px}
+.qae-question-rule-section{margin-top:12px;border:1px solid var(--border-color,#e5e7eb);border-radius:8px}.qae-question-rule-section>summary,.qae-question-rule>summary{padding:10px;cursor:pointer;font-weight:600}.qae-question-rule{margin:6px;border:1px solid var(--border-color,#e5e7eb);border-radius:7px}.qae-reevaluation-config>label{display:block;margin-top:14px;font-weight:600}.qae-reevaluation-instructions{display:block;width:100%;margin-top:6px;padding:8px;border:1px solid var(--border-color,#ddd);border-radius:6px}
+@media(max-width:800px){.qae-reevaluation-summary{grid-template-columns:repeat(2,minmax(120px,1fr))}.qae-reevaluation-table{min-width:700px}.qae-reevaluation-panel{overflow:hidden}.qae-reevaluation-revision{overflow:auto}}
+@media(max-width:520px){.qae-reevaluation-summary{grid-template-columns:1fr 1fr}.qae-reevaluation-actions .btn{width:100%}}
