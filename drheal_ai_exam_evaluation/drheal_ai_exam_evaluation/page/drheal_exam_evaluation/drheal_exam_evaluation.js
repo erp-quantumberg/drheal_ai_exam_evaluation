@@ -42,16 +42,6 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 		search: "",
 	};
 	const num = value => Number(value || 0).toLocaleString();
-	const reevaluationMistakes = [
-		["missing_diagram", __("Missing diagram")],
-		["incorrect_diagram", __("Incorrect diagram")],
-		["incomplete_answer", __("Incomplete answer")],
-		["missing_important_points", __("Missing important points")],
-		["incorrect_explanation", __("Incorrect explanation")],
-		["wrong_answer", __("Wrong answer")],
-		["missing_steps_procedure", __("Missing steps/procedure")],
-		["incorrect_labelling", __("Incorrect labelling")],
-	];
 	const call = (method, args, success, failure) => frappe.call({
 		method: `drheal_ai_exam_evaluation.services.exam_evaluation.api.${method}`,
 		args,
@@ -120,11 +110,6 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 			const query = state.search.trim().toLowerCase();
 			return !query || `${row.employee} ${row.employee_name || ""} ${row.employee || ""}`.toLowerCase().includes(query);
 		});
-		const completedRows = state.roster.filter(row =>
-			row.assessment_result
-			&& ["Pending Review", "Approved", "Completed"].includes(row.status)
-			&& !["Queued", "Processing", "Ready to Save"].includes(row.reevaluation_status)
-		);
 		const selectedGroup = state.filters.employee_group || plan()?.employee_group;
 		root.find(".qae-roster-panel").html(`<div class="qae-roster-head">
 				<div><h2>${__("Employees")} ${selectedGroup ? `<small>(${esc(selectedLabel(selectedGroup, "employee_groups"))})</small>` : ""}</h2><b>${num(state.roster.length)}</b></div>
@@ -133,15 +118,13 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 			<div class="qae-roster-table"><div class="qae-roster-columns"><span>${__("Employee ID")}</span><span>${__("Employee Name")}</span><span>${__("Status")}</span></div>
 			${filtered.map(row => `<button class="qae-roster-row ${row.employee === state.selectedEmployee ? "active" : ""}" data-employee="${esc(row.employee)}">
 				<span>${esc(row.employee || row.employee)}</span><strong>${esc(row.employee_name || row.employee)}</strong>
-				<span class="qae-roster-status"><span class="qae-status qae-status-${esc(String(row.status || "Pending").toLowerCase().replace(/\s+/g, "-"))}">${esc(row.status || __("Pending"))}</span>
-					${["Queued", "Processing", "Ready to Save"].includes(row.reevaluation_status) ? `<small class="qae-reevaluation-row-status">${__("Re-evaluation")}: ${esc(row.reevaluation_status)}${row.reevaluation_progress ? ` · ${esc(row.reevaluation_progress)}` : ""}</small>` : ""}</span>
+				<span class="qae-roster-status"><span class="qae-status qae-status-${esc(String(row.status || "Pending").toLowerCase().replace(/\s+/g, "-"))}">${esc(row.status || __("Pending"))}</span></span>
 			</button>`).join("") || `<div class="qae-empty">${state.filters.assessment_plan ? __("No employees found.") : __("Select an Drheal Assessment Plan.")}</div>`}
 			</div>
 			<div class="qae-roster-footer">
 				<button class="btn btn-default qae-upload-roster">${__("Upload Answer Sheets")}</button>
 				<button class="btn btn-default qae-upload-zip">${__("Bulk ZIP Upload")}</button>
 				<button class="btn btn-primary qae-evaluate-group">${__("Generate AI Evaluations")}</button>
-				<button class="btn btn-default qae-reevaluate-group" ${completedRows.length ? "" : "disabled"}>${__("Re-evaluate All Completed")}</button>
 			</div>
 			<div class="qae-upload-result" aria-live="polite"></div>`);
 		root.find(".qae-roster-search").on("input", function () {
@@ -158,79 +141,12 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 		root.find(".qae-upload-roster").on("click", () => openUploader(false));
 		root.find(".qae-upload-zip").on("click", () => openUploader(true));
 		root.find(".qae-evaluate-group").on("click", () => runEvaluation(null));
-		root.find(".qae-reevaluate-group").on("click", () => startGroupReevaluation(completedRows));
 	}
 
-	function startGroupReevaluation(completedRows) {
-		const selectedPlan = plan();
-		if (!selectedPlan) return;
-		if (!selectedPlan.custom_reference_answer_file) {
-			frappe.msgprint(__("Upload the official answers on the selected Drheal Assessment Plan before re-evaluation."));
-			return;
-		}
-		if (!completedRows.length) {
-			frappe.msgprint(__("There are no completed employee evaluations to re-evaluate."));
-			return;
-		}
-		const selectedRow = completedRows.find(row => row.employee === state.selectedEmployee);
-		const sampleRow = selectedRow || completedRows[0];
-		if (state.review?.name === sampleRow.assessment_result && state.review.details?.questions?.length) {
-			openReevaluationDialog(state.review, true);
-			return;
-		}
-		call("get_native_result_review", {assessment_result: sampleRow.assessment_result}, review => {
-			if (!review?.details?.questions?.length) {
-				frappe.msgprint(__("The selected plan has no question-wise evaluation details to re-evaluate."));
-				return;
-			}
-			openReevaluationDialog(review, true);
-		});
-	}
 
 	function sourceLabel(source) {
 		return [source.chapter, source.topic, source.page_number ? `${__("Page")} ${source.page_number}` : ""]
 			.filter(Boolean).join(" · ");
-	}
-
-	function renderReevaluationPanel(review) {
-		const history = review.reevaluation_history || [];
-		const latest = review.latest_reevaluation || history.at(-1);
-		const latestRevisionNumber = latest?.revision_number;
-		const status = review.reevaluation_status || "Not Started";
-		const pending = ["Queued", "Processing"].includes(status);
-		if (!history.length && !pending && !review.reevaluation_error) return "";
-		const revisions = [...history].reverse().map(revision => {
-			const questionRows = (revision.questions || []).map(item => {
-				const deductions = (item.applied_deductions || []).map(deduction =>
-					`<li><b>${esc(deduction.mistake_label || deduction.mistake_type)} · −${esc(deduction.deduction_marks)}</b> ${esc(deduction.explanation || "")}</li>`
-				).join("");
-				const criteria = (item.criterion_wise_marks || []).map(criterion =>
-					`<li>${esc(criterion.criterion)}: ${esc(criterion.awarded_marks)} / ${esc(criterion.maximum_marks)} · ${esc(criterion.explanation || "")}</li>`
-				).join("");
-				return `<tr><td>Q${esc(item.question_number)}</td><td>${esc(item.original_ai_marks)} / ${esc(item.maximum_marks)}</td><td>${esc(item.ai_awarded_marks ?? item.original_ai_marks)} / ${esc(item.maximum_marks)}</td><td>${esc(item.total_deductions || 0)}</td><td><b>${esc(item.final_question_marks)} / ${esc(item.maximum_marks)}</b></td><td>${deductions ? `<ul>${deductions}</ul>` : esc(item.deduction_explanation || __("No deductions applied."))}${criteria ? `<details><summary>${__("Criterion-wise marks")}</summary><ul>${criteria}</ul></details>` : ""}</td></tr>`;
-			}).join("");
-			const saved = revision.status === "Saved";
-			const ready = revision.status === "Ready to Save";
-			return `<details class="qae-reevaluation-revision" ${Number(revision.revision_number) === Number(latestRevisionNumber) ? "open" : ""}>
-				<summary>${__("Revision")} ${esc(revision.revision_number)} · ${esc(revision.status)} · ${esc(revision.started_by_name || revision.started_by || "")} · ${esc(revision.started_on || "")}</summary>
-				<div class="qae-reevaluation-summary">
-					<div><span>${__("Original AI Marks")}</span><b>${esc(revision.original_total_marks)} / ${esc(revision.maximum_total_marks)}</b></div>
-					<div><span>${__("Total Deductions")}</span><b>${esc(revision.total_deductions || 0)}</b></div>
-					<div><span>${__("Revised AI Marks")}</span><b>${esc(revision.revised_total_marks ?? "—")} / ${esc(revision.maximum_total_marks)}</b></div>
-					<div><span>${__("Final Approved Marks")}</span><b>${revision.final_approved_marks == null ? "—" : `${esc(revision.final_approved_marks)} / ${esc(revision.final_approved_total_marks)}`}</b></div>
-				</div>
-				${revision.evaluator_instructions ? `<p><b>${__("Evaluator instructions")}:</b> ${esc(revision.evaluator_instructions)}</p>` : ""}
-				<table class="qae-reevaluation-table"><thead><tr><th>${__("Question")}</th><th>${__("Original AI")}</th><th>${__("Reassessed AI")}</th><th>${__("Deduction")}</th><th>${__("Final")}</th><th>${__("Reason and rubric")}</th></tr></thead><tbody>${questionRows || `<tr><td colspan="6">${esc(revision.error || __("Question results will appear when processing finishes."))}</td></tr>`}</tbody></table>
-				<div class="qae-reevaluation-actions">
-					${ready ? `<button class="btn btn-default qae-save-reevaluation" data-revision="${esc(revision.revision_number)}">${__("Save Re-evaluation")}</button>` : ""}
-					${saved ? `<button class="btn btn-primary qae-approve-reevaluation" data-revision="${esc(revision.revision_number)}">${__("Approve Final Marks")}</button>` : ""}
-					${revision.final_approved_by_name ? `<span>${__("Approved by")} ${esc(revision.final_approved_by_name)} · ${esc(revision.final_approved_on || "")}</span>` : ""}
-				</div>
-			</details>`;
-		}).join("");
-		return `<section class="qae-reevaluation-panel"><div class="qae-reevaluation-heading"><h3>${__("AI Re-evaluation")}</h3><span class="qae-status qae-status-${esc(status.toLowerCase().replace(/\s+/g, "-"))}">${esc(status)}</span></div>
-			${pending ? `<div class="qae-reevaluation-progress"><span class="spinner-border spinner-border-sm"></span> ${__("Re-evaluating questions")} · ${esc(review.reevaluation_progress || "0/0")}</div>` : ""}
-			${review.reevaluation_error ? `<p class="text-danger">${esc(review.reevaluation_error)}</p>` : ""}${revisions || `<p class="qae-muted">${__("No re-evaluation revisions yet. Configure global or question-wise deduction rules to begin.")}</p>`}</section>`;
 	}
 
 	function renderReview() {
@@ -273,9 +189,8 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 		root.find(".qae-review-panel").html(`<div class="qae-employee-summary">
 				<div class="qae-employee-id">♙</div><div><h2>${esc(review.employee_name || review.employee)}</h2><span>${__("Employee ID")} ${esc(row.employee || row.employee)} · ${esc(selectedLabel(selectedPlan?.employee_group, "employee_groups"))} · ${esc(selectedLabel(selectedPlan?.department, "departments"))}</span></div>
 				<div class="qae-summary-total"><span>${__("Total Questions")}: <b>${questions.length}</b></span><span>${__("Maximum Marks")}: <b>${esc(review.total_marks)}</b></span><span>${__("Original AI Suggested")}: <b>${esc(review.marks)} / ${esc(review.total_marks)}</b></span>${review.final_approved_marks == null ? "" : `<span>${__("Final Approved")}: <b>${esc(review.final_approved_marks)} / ${esc(review.final_approved_total_marks)}</b></span>`}</div>
-				<div class="qae-summary-actions">${hasEvaluation ? `<button class="btn btn-default qae-reevaluate" ${["Queued", "Processing"].includes(review.reevaluation_status) ? "disabled" : ""}>${__("Re-evaluate")}</button>` : ""}<button class="btn btn-default qae-print-employee-report">▤ ${__("Print Employee Report")}</button><button class="btn btn-primary qae-approve" ${isApproved ? "disabled" : ""}>${isApproved ? __("Approved") : "✓ " + __("Approve Evaluation")}</button></div>
+				<div class="qae-summary-actions"><button class="btn btn-default qae-print-employee-report">▤ ${__("Print Employee Report")}</button><button class="btn btn-primary qae-approve" ${isApproved ? "disabled" : ""}>${isApproved ? __("Approved") : "✓ " + __("Approve Evaluation")}</button></div>
 			</div>
-			${renderReevaluationPanel(review)}
 			<details class="qae-page-section" ${state.pagesExpandedFor === review.name ? "open" : ""}>
 				<summary>${__('View Original Answer Sheet Pages')} <small>${__('Highlighted pages correspond to this question')}</small></summary>
 				${pagePreviews ? `<div class="qae-page-previews">${pagePreviews}</div>` : `<p class="qae-muted">${esc(review.preprocessing_status === "Queued" || review.preprocessing_status === "Processing" ? __('Preparing private page previews…') : review.preprocessing_error || __('Open this section to prepare PDF page previews.'))}</p>${review.preprocessing_status === "Queued" || review.preprocessing_status === "Processing" ? "" : `<button class="btn btn-default qae-retry-page-previews">${review.preprocessing_error ? __('Retry page preparation') : __('Prepare PDF pages')}</button>`}`}
@@ -303,7 +218,6 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 			<div class="qae-stage-grid">
 				<article><h3>▣ ${__("AI Mark Rationale")}</h3><b>${esc(question.primary_marks ?? question.awarded_marks)} / ${esc(question.maximum_marks)}</b><p>${esc(question.explanation || "")}</p>${(question.missing_points || []).length ? `<strong>${__('Points not credited')}</strong><ul>${question.missing_points.map(point => `<li>${esc(point)}</li>`).join('')}</ul>` : ''}<p><b>${__('AI feedback')}:</b> ${esc(question.ai_feedback || question.feedback || '')}</p></article>
 				<article><h3>⬟ ${__("AI Verification 2 (Independent)")}</h3><b>${question.verification_marks == null ? __("Not run") : `${esc(question.verification_marks)} / ${esc(question.maximum_marks)}`}</b><p>${esc(question.verification_explanation || __("No independent verification details."))}</p></article>
-				<article><h3>⟳ ${__("AI Re-evaluation (Final Recommendation)")}</h3><b>${esc(question.awarded_marks)} / ${esc(question.maximum_marks)}</b><p>${esc(question.reevaluation_explanation || question.feedback || "")}</p></article>
 			</div>
 			<div class="qae-teacher-grid">
 				<section class="qae-criteria"><h3>${__("Evaluation Criteria (AI Recommendation)")}</h3>
@@ -362,20 +276,6 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 			frappe.confirm(__("Approve this evaluation using the teacher marks shown?"), () => saveReview(true))
 		);
 		root.find(".qae-print-employee-report").on("click", printEmployeeReport);
-		root.find(".qae-reevaluate").on("click", () => {
-			if (state.reviewDirty) {
-				frappe.msgprint(__("Save the current question review before starting a re-evaluation."));
-				return;
-			}
-			openReevaluationDialog(review);
-		});
-		root.find(".qae-save-reevaluation").on("click", function () {
-			saveReevaluation(Number($(this).data("revision")), false);
-		});
-		root.find(".qae-approve-reevaluation").on("click", function () {
-			const revision = Number($(this).data("revision"));
-			frappe.confirm(__("Approve the revised marks for this evaluation?"), () => saveReevaluation(revision, true));
-		});
 		root.find(".qae-final-marks, .qae-teacher-comments").on("input", () => {
 			state.reviewDirty = true;
 			state.dirtyQuestions.add(state.questionIndex);
@@ -408,7 +308,7 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 			const max = Number(item.maximum_marks || 0);
 			const final = Number(item.awarded_marks || 0);
 			const reduced = Math.max(0, max - final);
-			const rationale = item.explanation || item.reevaluation_explanation || item.feedback || __("No specific deduction reason was recorded.");
+			const rationale = item.explanation || item.feedback || __("No specific deduction reason was recorded.");
 			const reasons = (item.missing_points || []).map(point => `<li>${esc(point)}</li>`).join("");
 			const reductionReason = reduced > 0
 				? `<p>${esc(rationale)}</p>${reasons ? `<b>${esc(__('Points not credited'))}:</b><ul>${reasons}</ul>` : ""}`
@@ -420,7 +320,6 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 				<div class="explanation"><h3>${esc(reduced > 0 ? __('Why marks were reduced') : __('AI evaluation rationale'))}</h3>${reductionReason}</div>
 				${item.ai_feedback || item.feedback ? `<p><b>${esc(__('AI feedback'))}:</b> ${esc(item.ai_feedback || item.feedback)}</p>` : ""}
 				<div class="verification"><b>${esc(__('Independent verification'))}:</b> ${item.verification_marks == null ? esc(__('Not run')) : `${esc(item.verification_marks)} / ${esc(max)}`} ${item.verification_explanation ? `· ${esc(item.verification_explanation)}` : ""}</div>
-				${item.reevaluation_explanation ? `<div class="verification"><b>${esc(__('AI re-evaluation'))}:</b> ${esc(item.reevaluation_explanation)}</div>` : ""}
 				<div class="meta-line">${esc(__('Evaluation confidence'))}: ${item.confidence == null ? esc(__('Not estimated')) : `${Math.round(Number(item.confidence) * 100)}%`} · ${esc(__('Handwriting confidence'))}: ${item.handwriting_confidence == null ? esc(__('Not estimated')) : `${Math.round(Number(item.handwriting_confidence) * 100)}%`} · ${esc(__('Answer sheet pages'))}: ${(item.page_references || []).map(esc).join(", ") || "—"}</div>
 				${item.flags?.length ? `<div class="flags"><b>${esc(__('Review flags'))}:</b> ${item.flags.map(flag => esc(String(flag).replaceAll("_", " "))).join(" · ")}</div>` : ""}
 				<div class="teacher-note"><b>${esc(__('Teacher comments'))}:</b><p>${esc(item.teacher_feedback || __('No teacher comment'))}</p></div>
@@ -613,126 +512,6 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 			state.reviewDirty = false;
 			state.dirtyQuestions.clear();
 			refreshRoster();
-			refreshData();
-		});
-	}
-
-	function openReevaluationDialog(review, batchMode = false) {
-		const questions = review?.details?.questions || [];
-		if (!questions.length || !review?.name) return;
-		const previousRules = review.latest_reevaluation?.rules || {};
-		const previousGlobal = previousRules.global_rules || {};
-		const previousQuestions = previousRules.question_rules || {};
-		const renderRuleRow = (kind, label, rule = {}, questionNumber = null) => {
-			const isQuestion = questionNumber !== null;
-			return `<tr class="qae-deduction-rule-row" data-mistake="${esc(kind)}" ${isQuestion ? `data-question="${esc(questionNumber)}"` : ""}>
-				<td>${esc(label)}</td>${isQuestion ? `<td><input class="qae-deduction-override" type="checkbox" ${rule.override ? "checked" : ""} aria-label="${__("Override global rule")}"></td>` : ""}
-				<td><input class="qae-deduction-enabled" type="checkbox" ${rule.enabled ? "checked" : ""} aria-label="${__("Enable deduction")}"></td>
-				<td><input class="qae-deduction-marks" type="number" min="0" step="0.01" value="${esc(rule.deduction_marks ?? (isQuestion ? previousGlobal[kind]?.deduction_marks : 0) ?? 0)}"></td>
-				<td><input class="qae-deduction-instructions" type="text" value="${esc(rule.instructions || "")}" placeholder="${__("Optional evaluator instructions")}"></td></tr>`;
-		};
-		const globalRows = reevaluationMistakes.map(([kind, label]) => renderRuleRow(kind, label, previousGlobal[kind] || {})).join("");
-		const questionRows = questions.map(question => {
-			const number = String(question.question_number);
-			const prior = previousQuestions[number] || {};
-			return `<details class="qae-question-rule"><summary>${__("Question")} ${esc(number)} · ${esc(question.maximum_marks)} ${__("marks")} · ${esc(question.question_text || "")}</summary>
-				<div class="qae-rule-table-scroll"><table class="qae-deduction-rule-table"><thead><tr><th>${__("Mistake")}</th><th>${__("Override global")}</th><th>${__("Enabled")}</th><th>${__("Deduction marks")}</th><th>${__("Instructions")}</th></tr></thead>
-				<tbody>${reevaluationMistakes.map(([kind, label]) => renderRuleRow(kind, label, prior[kind] || {}, number)).join("")}</tbody></table></div></details>`;
-		}).join("");
-		const dialog = new frappe.ui.Dialog({
-			title: batchMode
-				? `${__("Re-evaluate all completed employees")} · ${esc(plan()?.assessment_name || plan()?.name || "")}`
-				: `${__("Re-evaluate")} · ${esc(review.employee_name || review.employee)}`,
-			size: "extra-large",
-			fields: [{fieldtype: "HTML", fieldname: "configuration"}],
-			primary_action_label: batchMode ? __("Restart All AI Evaluations") : __("Restart AI Evaluation"),
-			primary_action() {
-				const host = dialog.fields_dict.configuration.$wrapper;
-				const globalRules = {};
-				const questionRules = {};
-				host.find(".qae-deduction-rule-row").each(function () {
-					const row = $(this);
-					const kind = String(row.data("mistake"));
-					const rule = {
-						enabled: row.find(".qae-deduction-enabled").is(":checked"),
-						deduction_marks: row.find(".qae-deduction-marks").val() || 0,
-						instructions: row.find(".qae-deduction-instructions").val() || "",
-					};
-					const questionNumber = row.data("question");
-					if (questionNumber !== undefined) {
-						if (!row.find(".qae-deduction-override").is(":checked")) return;
-						questionRules[String(questionNumber)] ||= {};
-						questionRules[String(questionNumber)][kind] = {...rule, override: true};
-					} else {
-						globalRules[kind] = rule;
-					}
-				});
-				const evaluatorInstructions = host.find(".qae-reevaluation-instructions").val() || "";
-				const deductionRules = {global_rules: globalRules, question_rules: questionRules, evaluator_instructions: evaluatorInstructions};
-				const primaryButton = dialog.get_primary_btn();
-				primaryButton.prop("disabled", true);
-				const method = batchMode ? "start_native_reevaluation_group" : "start_native_reevaluation";
-				const args = batchMode ? {assessment_plan: plan()?.name} : {assessment_result: review.name};
-				call(method, {
-					...args,
-					deduction_rules: JSON.stringify(deductionRules),
-					evaluator_instructions: evaluatorInstructions,
-				}, result => {
-					dialog.hide();
-					if (batchMode) {
-						notify(__("Re-evaluation queued for {0} employee(s); {1} skipped.", [result.queued_count || 0, result.skipped?.length || 0]));
-						refreshRoster(false);
-						refreshData();
-						return;
-					}
-					state.review.reevaluation_status = "Queued";
-					state.review.reevaluation_progress = `0/${result.question_count || questions.length}`;
-					notify(__("Re-evaluation queued"));
-					renderReview();
-					pollReevaluation(review.name);
-				}, () => primaryButton.prop("disabled", false));
-			},
-		});
-		dialog.fields_dict.configuration.$wrapper.html(`<div class="qae-reevaluation-config">
-			<p>${batchMode
-				? __("These rules will be applied to every completed employee evaluation in this plan. Question-wise overrides apply to the same question number across employees. Each employee gets a separate revision.")
-				: __("Configure enabled deductions. Question-wise overrides replace the global rule for that mistake; a disabled override suppresses the global deduction for that question.")}</p>
-			<h4>${__("Global deduction rules")}</h4>
-			<div class="qae-rule-table-scroll"><table class="qae-deduction-rule-table"><thead><tr><th>${__("Mistake")}</th><th>${__("Enabled")}</th><th>${__("Deduction marks")}</th><th>${__("Evaluator instructions")}</th></tr></thead><tbody>${globalRows}</tbody></table></div>
-			<details class="qae-question-rule-section"><summary>${__("Question-wise overrides")}</summary>${questionRows}</details>
-			<label>${__("Additional evaluator instructions")}<textarea class="qae-reevaluation-instructions" rows="3">${esc(previousRules.evaluator_instructions || "")}</textarea></label>
-		</div>`);
-		dialog.show();
-	}
-
-	function pollReevaluation(resultName) {
-		setTimeout(() => {
-			if (state.review?.name !== resultName) return;
-			call("get_native_result_review", {assessment_result: resultName}, review => {
-				if (state.review?.name !== resultName) return;
-				state.review = review;
-				renderReview();
-				if (["Queued", "Processing"].includes(review.reevaluation_status)) {
-					pollReevaluation(resultName);
-				} else if (review.reevaluation_status === "Ready to Save") {
-					notify(__("AI re-evaluation is ready to save"));
-				} else if (review.reevaluation_status === "Failed") {
-					notify(review.reevaluation_error || __("AI re-evaluation failed"), "red");
-				}
-			});
-		}, 4000);
-	}
-
-	function saveReevaluation(revisionNumber, approve) {
-		const row = currentEmployee();
-		if (!row?.assessment_result || !revisionNumber) return;
-		call(approve ? "approve_native_reevaluation" : "save_native_reevaluation", {
-			assessment_result: row.assessment_result,
-			revision_number: revisionNumber,
-		}, () => {
-			notify(approve ? __("Final re-evaluation marks approved") : __("Re-evaluation saved"));
-			loadReview(row);
-			refreshRoster(false);
 			refreshData();
 		});
 	}

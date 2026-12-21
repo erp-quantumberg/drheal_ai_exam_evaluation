@@ -13,7 +13,6 @@ from . import native_workflow
 from . import model_paper as model_paper_service
 from . import preprocessing as preprocessing_service
 from . import question_paper as paper_service
-from . import reevaluation as reevaluation_service
 from . import retrieval
 from .documents import get_file_document, validate_upload
 from .permissions import check_doc, check_doctype, require_reviewer, require_teacher, require_user
@@ -244,38 +243,8 @@ def get_cohort_analysis(assessment_plan):
 
 @frappe.whitelist()
 def get_native_result_review(assessment_result):
-	review = native_workflow.get_result_review(assessment_result)
-	result = frappe.get_doc("Drheal Assessment Result", assessment_result)
-	review.update(reevaluation_service.get_review_state(result))
-	return review
+	return native_workflow.get_result_review(assessment_result)
 
-
-@frappe.whitelist(methods=["POST"])
-def start_native_reevaluation(assessment_result, deduction_rules=None, evaluator_instructions=None):
-	return reevaluation_service.enqueue_reevaluation(
-		assessment_result,
-		deduction_rules=deduction_rules,
-		evaluator_instructions=evaluator_instructions,
-	)
-
-
-@frappe.whitelist(methods=["POST"])
-def start_native_reevaluation_group(assessment_plan, deduction_rules=None, evaluator_instructions=None):
-	return reevaluation_service.enqueue_reevaluation_group(
-		assessment_plan,
-		deduction_rules=deduction_rules,
-		evaluator_instructions=evaluator_instructions,
-	)
-
-
-@frappe.whitelist(methods=["POST"])
-def save_native_reevaluation(assessment_result, revision_number):
-	return reevaluation_service.save_reevaluation(assessment_result, revision_number)
-
-
-@frappe.whitelist(methods=["POST"])
-def approve_native_reevaluation(assessment_result, revision_number):
-	return reevaluation_service.approve_reevaluation(assessment_result, revision_number)
 
 @frappe.whitelist()
 def prepare_native_answer_sheet_pages(assessment_result):
