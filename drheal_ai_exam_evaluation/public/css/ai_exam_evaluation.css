@@ -1092,3 +1092,12 @@
 .qae-question-rule-section{margin-top:12px;border:1px solid var(--border-color,#e5e7eb);border-radius:8px}.qae-question-rule-section>summary,.qae-question-rule>summary{padding:10px;cursor:pointer;font-weight:600}.qae-question-rule{margin:6px;border:1px solid var(--border-color,#e5e7eb);border-radius:7px}.qae-reevaluation-config>label{display:block;margin-top:14px;font-weight:600}.qae-reevaluation-instructions{display:block;width:100%;margin-top:6px;padding:8px;border:1px solid var(--border-color,#ddd);border-radius:6px}
 @media(max-width:800px){.qae-reevaluation-summary{grid-template-columns:repeat(2,minmax(120px,1fr))}.qae-reevaluation-table{min-width:700px}.qae-reevaluation-panel{overflow:hidden}.qae-reevaluation-revision{overflow:auto}}
 @media(max-width:520px){.qae-reevaluation-summary{grid-template-columns:1fr 1fr}.qae-reevaluation-actions .btn{width:100%}}
+
+.qae-reevaluation-card{margin:12px 0;padding:12px 14px;border:1px solid var(--qae-line);border-radius:10px;background:#fbf9ff;color:#38245f}
+.qae-reevaluation-card>div:first-child{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.qae-reevaluation-card p{margin:8px 0;color:#625777}
+.qae-reevaluation-error{color:#b42318!important}
+.qae-reevaluation-questions{display:grid;gap:6px;margin:10px 0}
+.qae-reevaluation-question{display:grid;grid-template-columns:42px 130px minmax(0,1fr);gap:8px;align-items:start;padding:7px 9px;border-radius:6px;background:#fff;font-size:11px}
+.qae-reevaluation-question small{color:#716880}
+@media(max-width:700px){.qae-reevaluation-question{grid-template-columns:38px 1fr}.qae-reevaluation-question small{grid-column:1/-1}}

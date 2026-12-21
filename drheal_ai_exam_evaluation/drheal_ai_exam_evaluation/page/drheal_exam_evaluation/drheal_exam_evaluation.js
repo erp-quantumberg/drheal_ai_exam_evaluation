@@ -40,6 +40,8 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 		reviewDirty: false,
 		dirtyQuestions: new Set(),
 		search: "",
+		bulkReevaluationPlan: null,
+		bulkReevaluationQueued: 0,
 		rubric: {
 			rubric_version: "v2.1",
 			pass_threshold: 0.75,
@@ -150,13 +152,15 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 			<div class="qae-roster-table"><div class="qae-roster-columns"><span>${__("Employee ID")}</span><span>${__("Employee Name")}</span><span>${__("Status")}</span></div>
 			${filtered.map(row => `<button class="qae-roster-row ${row.employee === state.selectedEmployee ? "active" : ""}" data-employee="${esc(row.employee)}">
 				<span>${esc(row.employee || row.employee)}</span><strong>${esc(row.employee_name || row.employee)}</strong>
-				<span class="qae-roster-status"><span class="qae-status qae-status-${esc(String(row.status || "Pending").toLowerCase().replace(/\s+/g, "-"))}">${esc(row.status || __("Pending"))}</span></span>
+				<span class="qae-roster-status"><span class="qae-status qae-status-${esc(String(row.status || "Pending").toLowerCase().replace(/\s+/g, "-"))}">${esc(row.status || __("Pending"))}</span>${row.reevaluation_status && row.reevaluation_status !== "Not Started" ? `<small class="qae-reevaluation-row-status">${__("Re-evaluation")}: ${esc(row.reevaluation_status)}</small>` : ""}</span>
 			</button>`).join("") || `<div class="qae-empty">${state.filters.assessment_plan ? __("No employees found.") : __("Select an Drheal Assessment Plan.")}</div>`}
 			</div>
 			<div class="qae-roster-footer">
 				<button class="btn btn-default qae-upload-roster">${__("Upload Answer Sheets")}</button>
 				<button class="btn btn-default qae-upload-zip">${__("Bulk ZIP Upload")}</button>
 				<button class="btn btn-primary qae-evaluate-group">${__("Generate AI Evaluations")}</button>
+				<button class="btn btn-default qae-reevaluate-group" ${state.filters.assessment_plan ? "" : "disabled"}>${__("Bulk Re-evaluate")}</button>
+				${state.bulkReevaluationPlan === state.filters.assessment_plan ? `<small class="qae-bulk-reeval-progress">${__("Bulk re-evaluation queued for {0} employee(s).", [state.bulkReevaluationQueued])}</small>` : ""}
 			</div>
 			<div class="qae-upload-result" aria-live="polite"></div>`);
 		root.find(".qae-roster-search").on("input", function () {
@@ -173,6 +177,7 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 		root.find(".qae-upload-roster").on("click", () => openUploader(false));
 		root.find(".qae-upload-zip").on("click", () => openUploader(true));
 		root.find(".qae-evaluate-group").on("click", () => runEvaluation(null));
+		root.find(".qae-reevaluate-group").on("click", startBulkReevaluation);
 	}
 
 
@@ -221,8 +226,9 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 		root.find(".qae-review-panel").html(`<div class="qae-employee-summary">
 				<div class="qae-employee-id">♙</div><div><h2>${esc(review.employee_name || review.employee)}</h2><span>${__("Employee ID")} ${esc(row.employee || row.employee)} · ${esc(selectedLabel(selectedPlan?.employee_group, "employee_groups"))} · ${esc(selectedLabel(selectedPlan?.department, "departments"))}</span></div>
 				<div class="qae-summary-total"><span>${__("Total Questions")}: <b>${questions.length}</b></span><span>${__("Maximum Marks")}: <b>${esc(review.total_marks)}</b></span><span>${__("Original AI Suggested")}: <b>${esc(review.marks)} / ${esc(review.total_marks)}</b></span>${review.final_approved_marks == null ? "" : `<span>${__("Final Approved")}: <b>${esc(review.final_approved_marks)} / ${esc(review.final_approved_total_marks)}</b></span>`}</div>
-				<div class="qae-summary-actions"><button class="btn btn-default qae-print-employee-report">▤ ${__("Print Employee Report")}</button><button class="btn btn-primary qae-approve" ${isApproved ? "disabled" : ""}>${isApproved ? __("Approved") : "✓ " + __("Approve Evaluation")}</button></div>
+				<div class="qae-summary-actions"><button class="btn btn-default qae-reevaluate">↻ ${__("Re-evaluate")}</button><button class="btn btn-default qae-print-employee-report">▤ ${__("Print Employee Report")}</button><button class="btn btn-primary qae-approve" ${isApproved ? "disabled" : ""}>${isApproved ? __("Approved") : "✓ " + __("Approve Evaluation")}</button></div>
 			</div>
+			${renderReevaluation(review.reevaluation)}
 			<details class="qae-page-section" ${state.pagesExpandedFor === review.name ? "open" : ""}>
 				<summary>${__('View Original Answer Sheet Pages')} <small>${__('Highlighted pages correspond to this question')}</small></summary>
 				${pagePreviews ? `<div class="qae-page-previews">${pagePreviews}</div>` : `<p class="qae-muted">${esc(review.preprocessing_status === "Queued" || review.preprocessing_status === "Processing" ? __('Preparing private page previews…') : review.preprocessing_error || __('Open this section to prepare PDF page previews.'))}</p>${review.preprocessing_status === "Queued" || review.preprocessing_status === "Processing" ? "" : `<button class="btn btn-default qae-retry-page-previews">${review.preprocessing_error ? __('Retry page preparation') : __('Prepare PDF pages')}</button>`}`}
@@ -308,9 +314,106 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 			frappe.confirm(__("Approve this evaluation using the teacher marks shown?"), () => saveReview(true))
 		);
 		root.find(".qae-print-employee-report").on("click", printEmployeeReport);
+		root.find(".qae-reevaluate").on("click", () => startReevaluation(review.name));
+		root.find(".qae-save-reevaluation").on("click", () => finishReevaluation("save", review.name, review.reevaluation?.latest_reevaluation?.revision_number));
+		root.find(".qae-approve-reevaluation").on("click", () => finishReevaluation("approve", review.name, review.reevaluation?.latest_reevaluation?.revision_number));
 		root.find(".qae-final-marks, .qae-teacher-comments").on("input", () => {
 			state.reviewDirty = true;
 			state.dirtyQuestions.add(state.questionIndex);
+		});
+	}
+
+	function renderReevaluation(info) {
+		if (!info) return "";
+		const revision = info.latest_reevaluation;
+		if (!revision) return "";
+		const status = revision.status || info.reevaluation_status || "Not Started";
+		const questionRows = (revision.questions || []).map(item => `<div class="qae-reevaluation-question"><b>Q${esc(item.question_number)}</b><span>${esc(item.original_ai_marks)} → ${esc(item.final_question_marks)} / ${esc(item.maximum_marks)}</span>${item.deduction_explanation ? `<small>${esc(item.deduction_explanation)}</small>` : ""}</div>`).join("");
+		return `<section class="qae-reevaluation-card"><div><b>${__("AI Re-evaluation")} · ${__("Revision")} ${esc(revision.revision_number)}</b><span class="qae-status qae-status-${esc(String(status).toLowerCase().replace(/\s+/g, "-"))}">${esc(status)}</span></div>
+			${status === "Processing" || status === "Queued" ? `<p>${esc(info.reevaluation_progress || `${revision.completed_questions || 0}/${revision.question_count || 0}`)} ${__("questions processed")}</p>` : ""}
+			${info.reevaluation_error || revision.error ? `<p class="qae-reevaluation-error">${esc(info.reevaluation_error || revision.error)}</p>` : ""}
+			${["Ready to Save", "Saved", "Approved"].includes(status) ? `<p>${__("Original marks")}: <b>${esc(revision.original_total_marks)}</b> · ${__("Re-evaluated marks")}: <b>${esc(revision.revised_total_marks)}</b> · ${__("Deductions")}: <b>${esc(revision.total_deductions || 0)}</b></p>` : ""}
+			${questionRows ? `<div class="qae-reevaluation-questions">${questionRows}</div>` : ""}
+			${status === "Ready to Save" ? `<button class="btn btn-default qae-save-reevaluation">${__("Save Re-evaluation")}</button>` : ""}
+			${status === "Saved" ? `<button class="btn btn-primary qae-approve-reevaluation">${__("Approve Final Marks")}</button>` : ""}
+			${info.final_approved_marks != null ? `<p>${__("Final Approved Marks")}: <b>${esc(info.final_approved_marks)} / ${esc(info.final_approved_total_marks)}</b></p>` : ""}</section>`;
+	}
+
+	function startBulkReevaluation() {
+		const selectedPlan = plan();
+		if (!selectedPlan) return;
+		frappe.confirm(__("Re-evaluate all completed employees on this Assessment Plan using their original answers and official answers? Existing evaluations will remain in revision history. Each employee’s new revision must be saved and approved individually."), () => {
+			call("start_native_group_reevaluation", {assessment_plan: selectedPlan.name}, result => {
+				state.bulkReevaluationPlan = selectedPlan.name;
+				state.bulkReevaluationQueued = result.queued_count || 0;
+				renderRoster();
+				if (!state.bulkReevaluationQueued) {
+					notify(__("No eligible completed evaluations were found."), "orange");
+					return;
+				}
+				notify(__("Bulk re-evaluation started for {0} employee(s).", [state.bulkReevaluationQueued]));
+				pollBulkReevaluation(selectedPlan.name);
+			});
+		});
+	}
+
+	function pollBulkReevaluation(planName) {
+		setTimeout(() => {
+			if (state.bulkReevaluationPlan !== planName) return;
+			const batchPlan = (state.options.assessment_plans || []).find(item => item.name === planName);
+			call("get_native_result_roster", {
+				assessment_plan: planName,
+				mode: batchPlan?.employee_group ? "Entire Employee Group" : "Assessment Roster",
+			}, roster => {
+				const batchRows = roster || [];
+				const stillSelected = state.filters.assessment_plan === planName;
+				if (stillSelected) {
+					state.roster = batchRows;
+					renderRoster();
+					if (state.review) renderReview();
+				}
+				const active = batchRows.some(row => ["Queued", "Processing"].includes(row.reevaluation_status));
+				if (active) pollBulkReevaluation(planName);
+				else {
+					state.bulkReevaluationPlan = null;
+					if (stillSelected) {
+						renderRoster();
+						if (state.review && state.review.name === currentEmployee()?.assessment_result) loadReview(currentEmployee());
+					}
+					notify(__("Bulk re-evaluation processing finished. Review, save, and approve each revision."));
+				}
+			});
+		}, 4000);
+	}
+
+	function startReevaluation(resultName) {
+		frappe.confirm(__("Run a fresh AI evaluation of this employee’s original answers using the official answers? The current evaluation will be kept in its revision history."), () => {
+			call("start_native_reevaluation", {assessment_result: resultName}, result => {
+				notify(__("Re-evaluation started for revision {0}.", [result.revision_number]));
+				pollReevaluation(resultName);
+			});
+		});
+	}
+
+	function pollReevaluation(resultName) {
+		setTimeout(() => {
+			if (state.review?.name !== resultName) return;
+			call("get_native_result_review", {assessment_result: resultName}, review => {
+				state.review = review;
+				renderReview();
+				if (["Queued", "Processing"].includes(review.reevaluation?.reevaluation_status)) pollReevaluation(resultName);
+				else refreshRoster(false);
+			});
+		}, 2500);
+	}
+
+	function finishReevaluation(action, resultName, revisionNumber) {
+		if (!revisionNumber) return;
+		const method = action === "approve" ? "approve_native_reevaluation" : "save_native_reevaluation";
+		call(method, {assessment_result: resultName, revision_number: revisionNumber}, () => {
+			notify(action === "approve" ? __("Final re-evaluation marks approved") : __("Re-evaluation saved"));
+			const row = currentEmployee();
+			if (row) loadReview(row);
 		});
 	}
 
