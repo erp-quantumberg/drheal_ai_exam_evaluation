@@ -128,15 +128,23 @@ def get_generator_dashboard(employee_group=None, assessment_plan=None):
 	}
 
 
-def generate_model_papers(assessment_plan, syllabus_file, paper_count=1, question_count=10,
+def generate_model_papers(assessment_plan, syllabus_file=None, paper_count=1, question_count=10,
 		duration_minutes=60, question_types=None, difficulty_distribution=None, question_type_counts=None,
-		question_type_marks=None):
+		question_type_marks=None, syllabus_files=None):
 	_require_generator_role()
 	plan = check_doc(frappe.get_doc("Drheal Assessment Plan", assessment_plan), "read")
 	if not plan.employee_group:
 		frappe.throw("Select an Employee Group on the Assessment Plan first.")
-	if not syllabus_file:
-		frappe.throw("Upload a syllabus file first.")
+	syllabus_files = _json_arg(syllabus_files, "Syllabus files") if syllabus_files else []
+	if isinstance(syllabus_files, str):
+		syllabus_files = [syllabus_files]
+	if not isinstance(syllabus_files, list):
+		frappe.throw("Syllabus files must be a list of uploaded files.")
+	if syllabus_file and syllabus_file not in syllabus_files:
+		syllabus_files.insert(0, syllabus_file)
+	syllabus_files = list(dict.fromkeys(str(item) for item in syllabus_files if item))
+	if not syllabus_files:
+		frappe.throw("Upload at least one syllabus file.")
 	total_marks = flt(plan.maximum_assessment_score)
 	if total_marks <= 0:
 		frappe.throw("The Assessment Plan must have a positive Maximum Assessment Score.")
@@ -187,13 +195,14 @@ def generate_model_papers(assessment_plan, syllabus_file, paper_count=1, questio
 	if not isinstance(difficulty_distribution, dict):
 		frappe.throw("Difficulty distribution must be an object.")
 	difficulty_percentages, difficulty_targets = _difficulty_targets(question_count, difficulty_distribution)
-	file_doc = get_file_document(syllabus_file)
-	syllabus_data = file_doc.get_content()
-	if isinstance(syllabus_data, str):
-		syllabus_data = syllabus_data.encode("utf-8")
-	extension, _mime = validate_upload(file_doc.file_name, syllabus_data)
-	if extension not in {".pdf", ".docx", ".txt"}:
-		frappe.throw("Syllabus files must be searchable PDF, DOCX, or TXT files.")
+	for file_url in syllabus_files:
+		file_doc = get_file_document(file_url)
+		syllabus_data = file_doc.get_content()
+		if isinstance(syllabus_data, str):
+			syllabus_data = syllabus_data.encode("utf-8")
+		extension, _mime = validate_upload(file_doc.file_name, syllabus_data)
+		if extension not in {".pdf", ".docx", ".txt"}:
+			frappe.throw("Syllabus files must be searchable PDF, DOCX, or TXT files.")
 	check_doctype("Drheal Model Question Paper", "create")
 	config = {
 		"question_types": list(type_counts),
@@ -202,6 +211,7 @@ def generate_model_papers(assessment_plan, syllabus_file, paper_count=1, questio
 		"difficulty_percentages": difficulty_percentages,
 		"difficulty_targets": difficulty_targets,
 		"paper_count": paper_count,
+		"syllabus_files": syllabus_files,
 	}
 	created = []
 	for paper_number in range(1, paper_count + 1):
@@ -211,13 +221,13 @@ def generate_model_papers(assessment_plan, syllabus_file, paper_count=1, questio
 			"assessment_plan": plan.name,
 			"employee_group": plan.employee_group,
 			"department": plan.department,
-			"source_syllabus": syllabus_file,
+			"source_syllabus": syllabus_files[0],
 			"paper_number": paper_number,
 			"status": "Queued",
 			"total_marks": total_marks,
 			"duration_minutes": duration_minutes,
 			"question_count": question_count,
-			"question_types": json.dumps({"counts": type_counts, "marks_each": type_marks}),
+			"question_types": json.dumps({"counts": type_counts, "marks_each": type_marks, "syllabus_files": syllabus_files}),
 			"difficulty_distribution": json.dumps(difficulty_percentages),
 		}).insert(ignore_permissions=True)
 		job_id = f"drheal_model_paper_{uuid.uuid4().hex}"
@@ -259,6 +269,7 @@ def retry_model_paper_generation(paper_name):
 		"question_type_marks": marks,
 		"difficulty_percentages": percentages,
 		"difficulty_targets": targets,
+		"syllabus_files": distribution.get("syllabus_files") or [paper.source_syllabus],
 	}
 	job_id = f"drheal_model_paper_{uuid.uuid4().hex}"
 	frappe.db.set_value(paper.doctype, paper.name, {
@@ -616,10 +627,15 @@ def process_model_paper_record(paper_name, processing_job_id=None, configuration
 	frappe.db.commit()
 	try:
 		configuration = configuration or {}
-		syllabus = _syllabus_text(paper.source_syllabus)
-		syllabus_context = _syllabus_generation_context(paper.source_syllabus, syllabus)
-		visual_parts = _syllabus_visual_parts(paper.source_syllabus)
 		stored_distribution = json.loads(paper.question_types or "{}")
+		syllabus_files = configuration.get("syllabus_files") or stored_distribution.get("syllabus_files") or [paper.source_syllabus]
+		syllabus_contexts = []
+		visual_parts = []
+		for index, file_url in enumerate(syllabus_files, start=1):
+			syllabus_text = _syllabus_text(file_url)
+			syllabus_contexts.append(f"SOURCE {index}: {file_url}\n" + _syllabus_generation_context(file_url, syllabus_text))
+			visual_parts.extend(_syllabus_visual_parts(file_url))
+		syllabus_context = "\n\n".join(syllabus_contexts)
 		type_counts = configuration.get("question_type_counts") or stored_distribution.get("counts", stored_distribution)
 		type_marks = configuration.get("question_type_marks") or stored_distribution.get("marks_each", {})
 		if isinstance(type_counts, list):

@@ -1,6 +1,7 @@
 """AI Exam Evaluation page endpoints, implemented within this app."""
 
 import io
+import json
 import re
 import zipfile
 import frappe
@@ -42,12 +43,13 @@ def get_model_paper_generator_data(employee_group=None, assessment_plan=None):
 
 
 @frappe.whitelist()
-def generate_model_papers(assessment_plan, syllabus_file, paper_count=1, question_count=10,
+def generate_model_papers(assessment_plan, syllabus_file=None, syllabus_files=None, paper_count=1, question_count=10,
 		duration_minutes=60, question_types=None, difficulty_distribution=None, question_type_counts=None,
 		question_type_marks=None):
 	return model_paper_service.generate_model_papers(
 		assessment_plan, syllabus_file, paper_count, question_count,
 		duration_minutes, question_types, difficulty_distribution, question_type_counts, question_type_marks,
+		syllabus_files=syllabus_files,
 	)
 
 
@@ -214,13 +216,20 @@ def dashboard_data(filters=None):
 	return native_workflow.dashboard_data(filters or {})
 
 @frappe.whitelist()
-def generate_native_evaluation(assessment_plan, mode, employee=None, retry_queued=0, force=0):
+def generate_native_evaluation(assessment_plan, mode, employee=None, retry_queued=0, force=0, evaluation_rubric=None):
+	if isinstance(evaluation_rubric, str):
+		try:
+			evaluation_rubric = json.loads(evaluation_rubric)
+		except (TypeError, ValueError):
+			frappe.throw("Evaluation rubric values are invalid.")
+	evaluation_rubric = native_workflow.validate_evaluation_rubric(evaluation_rubric or {})
 	return native_workflow.generate_ai_evaluation(
 		assessment_plan,
 		mode,
 		employee=employee,
 		retry_queued=bool(cint(retry_queued)),
 		force=bool(cint(force)),
+		evaluation_rubric=evaluation_rubric,
 	)
 
 @frappe.whitelist()

@@ -23,7 +23,7 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 	];
 	const state = {
 		data: { employee_groups: [], assessment_plans: [], recent_papers: [] },
-		employeeGroup: "", assessmentPlan: "", syllabus: null, topics: [], topicStatus: "empty",
+		employeeGroup: "", assessmentPlan: "", syllabuses: [], syllabusTopics: {}, topics: [], topicStatus: "empty",
 		paperCount: 5, duration: 120, typeCounts: Object.fromEntries(typeRows.map(item => [item.name, item.count])),
 		typeMarks: Object.fromEntries(typeRows.map(item => [item.name, item.marks])),
 		difficulty: { easy: 40, medium: 40, hard: 20 }, polling: false,
@@ -90,9 +90,15 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 	}
 
 	function renderFile() {
-		const file = state.syllabus;
-		root.find(".qpg-file").html(file ? `<div class="qpg-file-row"><span class="qpg-pdf-icon">▣</span><div><b>${esc(file.file_name || file.name)}</b><small>${__("Syllabus ready")}</small></div><span class="qpg-ready">✓</span><button class="btn btn-link qpg-remove-file" aria-label="${__("Remove syllabus")}">×</button></div>` : "");
-		root.find(".qpg-remove-file").on("click", () => { state.syllabus = null; state.topics = []; state.topicStatus = "empty"; renderFile(); renderTopics(); renderPreview(); });
+		root.find(".qpg-file").html(state.syllabuses.map(file => `<div class="qpg-file-row"><span class="qpg-pdf-icon">▣</span><div><b>${esc(file.file_name || file.name)}</b><small>${__("Syllabus ready")}</small></div><span class="qpg-ready">✓</span><button class="btn btn-link qpg-remove-file" data-file-url="${esc(file.file_url)}" aria-label="${__("Remove syllabus")}">×</button></div>`).join(""));
+		root.find(".qpg-remove-file").on("click", function () {
+			const fileUrl = $(this).data("file-url");
+			state.syllabuses = state.syllabuses.filter(file => file.file_url !== fileUrl);
+			delete state.syllabusTopics[fileUrl];
+			state.topics = Object.values(state.syllabusTopics).flat();
+			state.topicStatus = state.syllabuses.length ? "ready" : "empty";
+			renderFile(); renderTopics(); renderPreview();
+		});
 	}
 
 	function renderTopics() {
@@ -190,13 +196,13 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 			: count ? __("{0} questions per paper", [count]) : __("Set at least one question");
 		const marksValid = activeMarksValid && Math.abs(marksConfigured - marks) <= 0.010001;
 		root.find(".qpg-preview").html(`<p>${__("You are about to generate:")}</p><div class="qpg-preview-number"><strong>${esc(state.paperCount || 0)}</strong><b>${__("Question Papers")}</b></div>
-			<ul><li class="${state.syllabus ? "ok" : "pending"}">${state.syllabus ? "✓" : "○"} ${state.syllabus ? __("Syllabus uploaded") : __("Upload a syllabus")}</li>
+			<ul><li class="${state.syllabuses.length ? "ok" : "pending"}">${state.syllabuses.length ? "✓" : "○"} ${state.syllabuses.length ? __("{0} syllabus files uploaded", [state.syllabuses.length]) : __("Upload a syllabus")}</li>
 			${state.topics.length ? `<li class="ok">✓ ${__("Based on {0} syllabus topics", [state.topics.length])}</li>` : ""}
 			<li class="${plan ? "ok" : "pending"}">${plan ? "✓" : "○"} ${plan ? esc(plan.employee_group) : __("Select an Employee Group and Assessment Plan")}</li>
 			<li class="${marksValid ? "ok" : "pending"}">${marksValid ? "✓" : "○"} ${__("Marks distribution")}: ${esc(marksConfigured)} / ${esc(marks)}${activeMarksValid ? "" : ` · ${__("Set positive marks for each selected type")}`}</li>
 			<li class="${questionCountValid ? "ok" : "pending"}">${questionCountValid ? "✓" : "○"} ${esc(questionCountLabel)}</li>
 			<li class="${totalDifficulty === 100 ? "ok" : "pending"}">${totalDifficulty === 100 ? "✓" : "○"} ${__("Difficulty mix")}: ${esc(state.difficulty.easy)}% / ${esc(state.difficulty.medium)}% / ${esc(state.difficulty.hard)}%</li></ul>`);
-		const ready = Boolean(plan && state.syllabus && questionCountValid && activeMarksValid && durationValid && paperCountValid && Math.abs(marksConfigured - marks) <= 0.010001 && totalDifficulty === 100);
+		const ready = Boolean(plan && state.syllabuses.length && questionCountValid && activeMarksValid && durationValid && paperCountValid && Math.abs(marksConfigured - marks) <= 0.010001 && totalDifficulty === 100);
 		root.find(".qpg-generate").prop("disabled", !ready).text(`✦ ${__("Generate {0} Question Papers", [state.paperCount || 0])}`);
 	}
 
@@ -253,14 +259,16 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 	function uploadSyllabus() {
 		if (!frappe.ui.FileUploader) return frappe.msgprint(__("The file uploader is unavailable. Refresh the page and try again."));
 		new frappe.ui.FileUploader({
-			dialog_title: __("Upload Syllabus"), allow_multiple: false,
+			dialog_title: __("Upload Syllabus"), allow_multiple: true,
 			allow_toggle_private: false, make_attachments_public: false,
 			restrictions: { allowed_file_types: [".pdf", ".docx", ".txt"] },
 			on_success(file) {
-				state.syllabus = file; state.topics = []; state.topicStatus = "loading";
+				if (!state.syllabuses.some(item => item.file_url === file.file_url)) state.syllabuses.push(file);
+				state.topicStatus = "loading";
 				renderFile(); renderTopics(); renderPreview();
 				api("extract_syllabus_topics", { syllabus_file: file.file_url }).then(response => {
-					state.topics = response.message?.topics || []; state.topicStatus = "ready"; renderTopics(); renderPreview();
+					state.syllabusTopics[file.file_url] = (response.message?.topics || []).map(topic => ({...topic, source_file: file.file_name || file.name}));
+					state.topics = Object.values(state.syllabusTopics).flat(); state.topicStatus = "ready"; renderTopics(); renderPreview();
 				}).catch(() => { state.topicStatus = "failed"; renderTopics(); });
 			},
 		});
@@ -270,11 +278,11 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 		const plan = selectedPlan();
 		const counts = Object.fromEntries(Object.entries(state.typeCounts).filter(([, value]) => Number(value) > 0));
 		const count = Object.values(counts).reduce((sum, value) => sum + Number(value), 0);
-		if (!plan || !state.syllabus || !count) return;
+		if (!plan || !state.syllabuses.length || !count) return;
 		const feedback = root.find(".qpg-feedback");
 		feedback.text(__("Queueing your question papers…"));
 		api("generate_model_papers", {
-			assessment_plan: plan.name, syllabus_file: state.syllabus.file_url,
+			assessment_plan: plan.name, syllabus_files: JSON.stringify(state.syllabuses.map(file => file.file_url)),
 			paper_count: state.paperCount, question_count: count, duration_minutes: state.duration,
 			question_types: JSON.stringify(Object.keys(counts)), question_type_counts: JSON.stringify(counts),
 			question_type_marks: JSON.stringify(Object.fromEntries(Object.keys(counts).map(type => [type, Number(state.typeMarks[type])]))),

@@ -166,6 +166,29 @@
 }
 
 .qae-reference-value > span { color: #9b5121; }
+
+.qae-rubric {
+	grid-column: 1 / -1;
+	padding: 9px 11px;
+	background: #fff;
+	border: 1px solid var(--qae-line);
+	border-radius: 8px;
+	color: #38245f;
+}
+.qae-rubric summary { cursor: pointer; font-size: 12px; font-weight: 700; }
+.qae-rubric-fields {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(110px, 1fr));
+	gap: 9px;
+	margin-top: 9px;
+	align-items: end;
+}
+.qae-rubric-fields label { display: grid; gap: 4px; margin: 0; font-size: 10px; font-weight: 650; }
+.qae-rubric-fields input[type="number"] { width: 100%; height: 30px; padding: 4px 7px; border: 1px solid #dcd2eb; border-radius: 6px; }
+.qae-rubric-gates { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 10px; }
+.qae-rubric-gates > span { font-weight: 700; }
+.qae-rubric-gates label { display: inline-flex; align-items: center; gap: 4px; }
+.qae-rubric-fields small { grid-column: 1 / -1; color: var(--qae-muted); font-size: 10px; }
 .qae-refresh-data { height: 32px; align-self: end; white-space: nowrap; }
 
 .qae-paper {

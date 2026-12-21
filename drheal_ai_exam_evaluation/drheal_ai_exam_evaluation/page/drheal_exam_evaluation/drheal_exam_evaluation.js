@@ -40,6 +40,18 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 		reviewDirty: false,
 		dirtyQuestions: new Set(),
 		search: "",
+		rubric: {
+			rubric_version: "v2.1",
+			pass_threshold: 0.75,
+			hard_gates: ["safety_pass", "no_critical_hallucination"],
+			criteria: [
+				{key: "factual_accuracy", label: "Factual accuracy", weight: 0},
+				{key: "completeness", label: "Completeness", weight: 0},
+				{key: "structure_clarity", label: "Structure and clarity", weight: 0},
+				{key: "tone_conciseness", label: "Tone and conciseness", weight: 0},
+			],
+			evaluator_blend: {human: 70, ai_judge: 30},
+		},
 	};
 	const num = value => Number(value || 0).toLocaleString();
 	const call = (method, args, success, failure) => frappe.call({
@@ -87,8 +99,28 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 				<span class="qae-context-label">${__("Official Answers")}</span>
 				<span class="qae-reference-value">${selectedPlan?.custom_reference_answer_file ? `<a href="${esc(selectedPlan.custom_reference_answer_file)}" target="_blank" rel="noopener">${__("View uploaded answers")} ↗</a>` : `<span>${__("Upload answers on the Assessment Plan before evaluation")}</span>`}</span>
 			</div>
+			<details class="qae-rubric" open>
+				<summary>${__("Evaluation Rubric")}</summary>
+				<div class="qae-rubric-fields">
+					<label>${__("Pass threshold")} (%)<input class="qae-rubric-pass" type="number" min="0" max="100" step="1" value="${esc(state.rubric.pass_threshold * 100)}"></label>
+					${state.rubric.criteria.map(item => `<label>${esc(__(item.label))} (%)<input class="qae-rubric-weight" data-key="${esc(item.key)}" type="number" min="0" max="100" step="1" value="${esc(item.weight)}"></label>`).join("")}
+					<label>${__("Human review blend")} (%)<input class="qae-rubric-human" type="number" min="0" max="100" step="1" value="${esc(state.rubric.evaluator_blend.human)}"></label>
+					<label>${__("AI judge blend")} (%)<input class="qae-rubric-ai" type="number" min="0" max="100" step="1" value="${esc(state.rubric.evaluator_blend.ai_judge)}"></label>
+					<div class="qae-rubric-gates"><span>${__("Hard gates")}</span><label><input class="qae-rubric-gate" type="checkbox" value="safety_pass" ${state.rubric.hard_gates.includes("safety_pass") ? "checked" : ""}> ${__("Safety pass")}</label><label><input class="qae-rubric-gate" type="checkbox" value="no_critical_hallucination" ${state.rubric.hard_gates.includes("no_critical_hallucination") ? "checked" : ""}> ${__("No critical hallucination")}</label></div>
+					<small>${__("Criterion weights must total 100%. Human and AI blend must total 100%. During initial AI evaluation, the AI judge provides the score; the human share is applied when marks are reviewed.")}</small>
+				</div>
+			</details>
 			<button class="btn btn-default qae-refresh-data" type="button" title="${__("Refresh employees and evaluation results")}">↻ ${__("Refresh")}</button>`);
+		root.find(".qae-rubric-weight, .qae-rubric-pass, .qae-rubric-human, .qae-rubric-ai, .qae-rubric-gate").on("change", captureRubric);
 		bindContext();
+	}
+
+	function captureRubric() {
+		const value = selector => Number(root.find(selector).val());
+		state.rubric.pass_threshold = value(".qae-rubric-pass") / 100;
+		state.rubric.criteria = state.rubric.criteria.map(item => ({...item, weight: Number(root.find(`.qae-rubric-weight[data-key="${item.key}"]`).val())}));
+		state.rubric.evaluator_blend = {human: value(".qae-rubric-human"), ai_judge: value(".qae-rubric-ai")};
+		state.rubric.hard_gates = root.find(".qae-rubric-gate:checked").map((_, element) => element.value).get();
 	}
 
 	function renderCohort() {
@@ -519,6 +551,13 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 	function runEvaluation(employeeId) {
 		const selectedPlan = plan();
 		if (!selectedPlan) return;
+		captureRubric();
+		const criteriaTotal = state.rubric.criteria.reduce((sum, item) => sum + item.weight, 0);
+		const blendTotal = state.rubric.evaluator_blend.human + state.rubric.evaluator_blend.ai_judge;
+		if (criteriaTotal !== 100 || blendTotal !== 100) {
+			frappe.msgprint(__("Criterion weights and evaluator blend must each total exactly 100% before evaluation."));
+			return;
+		}
 		if (!selectedPlan.custom_reference_answer_file) {
 			frappe.msgprint(__("Upload the official answers on the selected Drheal Assessment Plan before starting evaluation."));
 			return;
@@ -529,6 +568,7 @@ frappe.pages["drheal-exam-evaluation"].on_page_load = function (wrapper) {
 				? "Individual Employee"
 				: selectedPlan.employee_group ? "Entire Employee Group" : "Assessment Roster",
 			employee: employeeId || null,
+			evaluation_rubric: JSON.stringify(state.rubric),
 		}, result => {
 			notify(__("{0} evaluation(s) queued.", [result.queued?.length || 0]));
 			refreshRoster();
