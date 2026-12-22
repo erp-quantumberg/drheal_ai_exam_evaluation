@@ -33,3 +33,14 @@
 
 .qpg-all-difficulty{display:grid;grid-template-columns:1fr 160px;align-items:center;gap:8px;margin:9px 0 6px;color:#4b3471;font-size:10px;font-weight:650}
 .qpg-all-difficulty select{height:30px;padding:3px 7px;border:1px solid #dcd3ea;border-radius:6px;background:#fff;color:#34254f;font-size:10px}
+.qpg-current-paper{display:grid;gap:3px;margin:8px 0;padding:9px 10px;border:1px solid #e5d9f2;border-radius:8px;background:#fbf8ff;color:#453363;font-size:10px}
+.qpg-current-paper span{color:#716583}
+.qpg-current-paper a{font-weight:650}
+.qpg-current-paper-empty{color:#786e86}
+.qpg-applied-label{color:#168347!important;font-weight:700}
+
+.qpg-plan-used-paper{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:14px;row-gap:5px;margin:5px 0 12px;padding:10px 12px;border:1px solid #e5d9f2;border-radius:8px;background:#fbf8ff;color:#453363;font-size:10px}
+.qpg-plan-used-paper>b{grid-column:1/-1}
+.qpg-plan-used-paper .qpg-plan-used-paper-name{min-width:0;overflow-wrap:anywhere;color:#716583}
+.qpg-plan-used-paper a{white-space:nowrap;font-weight:650}
+.qpg-plan-used-paper-empty{color:#786e86}

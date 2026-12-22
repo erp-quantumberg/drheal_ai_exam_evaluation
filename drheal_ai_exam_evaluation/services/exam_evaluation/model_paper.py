@@ -126,16 +126,40 @@ def get_generator_dashboard(employee_group=None, assessment_plan=None):
 			check_doctype(doctype, "read")
 		else:
 			check_doctype(doctype, "read")
+	plans = frappe.get_list(
+		"Drheal Assessment Plan",
+		fields=["name", "assessment_name", "employee_group", "department", "maximum_assessment_score", "custom_question_paper", "custom_generated_model_paper", "custom_question_count"],
+		order_by="modified desc", limit_page_length=500,
+	)
+	completed_papers = frappe.get_list(
+		"Drheal Model Question Paper", filters={"status": "Completed"},
+		fields=["name", "paper_title", "assessment_plan", "employee_group", "generated_file"],
+		order_by="modified desc", limit_page_length=5000,
+	)
+	file_names = {}
+	for item in completed_papers:
+		if item.generated_file:
+			file_names[item.name] = (item.generated_file.rsplit("/", 1)[-1] or "").casefold()
+	for plan in plans:
+		used_urls = {url for url in (plan.custom_generated_model_paper, plan.custom_question_paper) if url}
+		used_name = None
+		if plan.custom_question_paper:
+			used_file = frappe.db.get_value("File", {"file_url": plan.custom_question_paper}, "file_name")
+			used_name = (used_file or plan.custom_question_paper.rsplit("/", 1)[-1]).casefold()
+		current = next((
+			item for item in completed_papers
+			if item.assessment_plan == plan.name and (
+				item.generated_file in used_urls
+				or (used_name and (file_names.get(item.name) == used_name or used_name.startswith(item.name.casefold() + "-")))
+			)
+		), None)
+		plan["current_model_paper"] = current
 	return {
 		"employee_groups": frappe.get_list(
 			"Employee Group", fields=["name", "employee_group_name"],
 			order_by="employee_group_name asc", limit_page_length=500,
 		),
-		"assessment_plans": frappe.get_list(
-			"Drheal Assessment Plan",
-			fields=["name", "assessment_name", "employee_group", "department", "maximum_assessment_score"],
-			order_by="modified desc", limit_page_length=500,
-		),
+		"assessment_plans": plans,
 		"recent_papers": frappe.get_list(
 			"Drheal Model Question Paper",
 			filters={**({"employee_group": employee_group} if employee_group else {}), **({"assessment_plan": assessment_plan} if assessment_plan else {})},
@@ -918,6 +942,7 @@ def use_model_paper_for_plan(paper_name):
 		plan_file = save_file(file_doc.file_name, file_data, plan.doctype, plan.name, is_private=1)
 	frappe.db.set_value(plan.doctype, plan.name, {
 		"custom_question_paper": plan_file.file_url,
+		"custom_generated_model_paper": paper.generated_file,
 		"custom_question_data": json.dumps({"questions": questions, "warnings": []}, ensure_ascii=False),
 		"custom_question_count": len(questions),
 		"custom_question_paper_hash": content_hash(file_data),
@@ -925,7 +950,7 @@ def use_model_paper_for_plan(paper_name):
 		"custom_question_paper_error": None,
 		"custom_question_paper_job_id": None,
 	}, update_modified=False)
-	return {"status": "applied", "assessment_plan": plan.name, "paper": paper.name}
+	return {"status": "applied", "assessment_plan": plan.name, "assessment_name": plan.assessment_name, "employee_group": plan.employee_group, "paper": paper.name, "paper_title": paper.paper_title}
 
 
 def get_model_paper(paper_name):

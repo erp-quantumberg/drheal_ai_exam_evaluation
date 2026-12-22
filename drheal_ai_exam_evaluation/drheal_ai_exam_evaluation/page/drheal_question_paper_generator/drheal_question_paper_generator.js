@@ -119,9 +119,15 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 		const plans = plansForGroup();
 		if (!plans.some(item => item.name === state.assessmentPlan)) state.assessmentPlan = plans[0]?.name || "";
 		const plan = selectedPlan();
+		const currentPaper = plan?.current_model_paper;
+		const currentPaperUrl = currentPaper?.generated_file || plan?.custom_generated_model_paper || plan?.custom_question_paper;
+		const currentPaperTitle = currentPaperUrl?.split("/").pop() || currentPaper?.paper_title || currentPaper?.name || "";
+		const usedPaperHtml = currentPaperUrl
+			? `<div class="qpg-plan-used-paper"><b>${__("Currently used question paper")}</b><span class="qpg-plan-used-paper-name">${esc(currentPaperTitle)}</span><a href="${esc(currentPaperUrl)}" target="_blank" rel="noopener">${__("Open paper")} ↗</a></div>`
+			: `<div class="qpg-plan-used-paper qpg-plan-used-paper-empty">${plan ? __("No generated question paper is currently used on this Assessment Plan.") : __("Select an Assessment Plan to see its currently used paper.")}</div>`;
 		root.find(".qpg-controls").html(`<div class="qpg-form-row qpg-two"><label>${__("Employee Group")} <em>*</em><select class="qpg-group"><option value="">${__("Select Employee Group")}</option>${state.data.employee_groups.map(item => `<option value="${esc(item.name)}" ${item.name === state.employeeGroup ? "selected" : ""}>${esc(item.employee_group_name || item.name)}</option>`).join("")}</select></label>
 			<label>${__("Assessment Plan")} <em>*</em><select class="qpg-plan"><option value="">${__("Select Assessment Plan")}</option>${plans.map(item => `<option value="${esc(item.name)}" ${item.name === state.assessmentPlan ? "selected" : ""}>${esc(item.assessment_name || item.name)}</option>`).join("")}</select></label></div>
-			<div class="qpg-form-row qpg-three"><label>${__("Total Marks")}<input class="qpg-marks" readonly value="${esc(plan?.maximum_assessment_score || 0)}"></label>
+			${usedPaperHtml}<div class="qpg-form-row qpg-three"><label>${__("Total Marks")}<input class="qpg-marks" readonly value="${esc(plan?.maximum_assessment_score || 0)}"></label>
 			<label>${__("Duration (minutes)")}<input class="qpg-duration" type="number" min="1" max="480" value="${esc(state.duration)}"></label>
 			<label>${__("Number of Papers")}<input class="qpg-paper-count" type="number" min="1" max="10" value="${esc(state.paperCount)}"></label></div>`);
 		root.find(".qpg-group").on("change", function () {
@@ -214,7 +220,8 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 
 	function renderRecent() {
 		const rows = state.data.recent_papers || [];
-		root.find(".qpg-recent").html(rows.length ? rows.map(item => `<article class="qpg-paper-row"><span class="qpg-paper-icon">▤</span><div class="qpg-paper-info"><b>${esc(item.paper_title || item.name)}</b><small>${esc(item.total_marks)} ${__("Marks")} · ${esc(item.question_count)} ${__("Questions")} · ${esc(item.employee_group)}</small><small class="qpg-status qpg-status-${esc(String(item.status || "queued").toLowerCase())}">${esc(item.status)}</small></div><div class="qpg-paper-actions">${item.status === "Completed" ? `<a class="btn btn-default" href="${esc(item.generated_file)}" title="${__("Question Paper PDF")}" target="_blank" rel="noopener">↓</a>${item.answer_file ? `<a class="btn btn-default" href="${esc(item.answer_file)}" title="${__("Model Answer Key PDF")}" target="_blank" rel="noopener">${__("Key")}</a>` : ""}<button class="btn btn-default qpg-review" data-name="${esc(item.name)}">${__("Review")}</button><button class="btn btn-default qpg-use" data-name="${esc(item.name)}">${__("Use")}</button>` : item.status === "Failed" ? `<button class="btn btn-default qpg-retry" data-name="${esc(item.name)}">${__("Retry")}</button><button class="btn btn-default qpg-review" data-name="${esc(item.name)}">${__("Details")}</button>` : `<span class="qpg-wait">${__("Working…")}</span>`}</div></article>`).join("") : `<div class="qpg-empty">${__("Your generated papers will appear here.")}</div>`);
+		const activePlan = selectedPlan();
+		root.find(".qpg-recent").html(rows.length ? rows.map(item => `<article class="qpg-paper-row"><span class="qpg-paper-icon">▤</span><div class="qpg-paper-info"><b>${esc(item.paper_title || item.name)}</b><small>${esc(item.total_marks)} ${__("Marks")} · ${esc(item.question_count)} ${__("Questions")}</small><small>${__("Employee Group")}: ${esc(item.employee_group)}</small><small>${__("Assessment Plan")}: ${esc(item.assessment_plan)}</small>${item.name === activePlan?.current_model_paper?.name ? `<small class="qpg-applied-label">✓ ${__("Currently applied to this plan")}</small>` : ""}<small class="qpg-status qpg-status-${esc(String(item.status || "queued").toLowerCase())}">${esc(item.status)}</small></div><div class="qpg-paper-actions">${item.status === "Completed" ? `<a class="btn btn-default" href="${esc(item.generated_file)}" title="${__("Question Paper PDF")}" target="_blank" rel="noopener">↓</a>${item.answer_file ? `<a class="btn btn-default" href="${esc(item.answer_file)}" title="${__("Model Answer Key PDF")}" target="_blank" rel="noopener">${__("Key")}</a>` : ""}<button class="btn btn-default qpg-review" data-name="${esc(item.name)}">${__("Review")}</button><button class="btn btn-default qpg-use" data-name="${esc(item.name)}">${__("Use")}</button>` : item.status === "Failed" ? `<button class="btn btn-default qpg-retry" data-name="${esc(item.name)}">${__("Retry")}</button><button class="btn btn-default qpg-review" data-name="${esc(item.name)}">${__("Details")}</button>` : `<span class="qpg-wait">${__("Working…")}</span>`}</div></article>`).join("") : `<div class="qpg-empty">${__("Your generated papers will appear here.")}</div>`);
 		root.find(".qpg-review").on("click", function () { reviewPaper($(this).data("name")); });
 		root.find(".qpg-use").on("click", function () { usePaper($(this).data("name")); });
 		root.find(".qpg-retry").on("click", function () { retryModelPaper($(this).data("name")); });
@@ -231,7 +238,11 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 
 	function refreshRecent() {
 		return api("get_model_paper_generator_data", { employee_group: state.employeeGroup, assessment_plan: state.assessmentPlan }).then(r => {
-			if (r.message) { state.data.recent_papers = r.message.recent_papers || []; renderRecent(); pollIfNeeded(); }
+			if (r.message) {
+				state.data.recent_papers = r.message.recent_papers || [];
+				state.data.assessment_plans = r.message.assessment_plans || state.data.assessment_plans;
+				renderControls(); renderRecent(); renderPreview(); pollIfNeeded();
+			}
 		});
 	}
 
@@ -256,7 +267,7 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 	function usePaper(name) {
 		api("use_model_paper_for_plan", { paper_name: name }).then(r => {
 			if (r.message?.status === "applied") {
-				frappe.show_alert({ message: __("Paper is now selected on {0}.", [r.message.assessment_plan]), indicator: "green" });
+				frappe.show_alert({ message: __("{0} is now used on {1} ({2}).", [r.message.paper_title || r.message.paper, r.message.assessment_name || r.message.assessment_plan, r.message.employee_group]), indicator: "green" });
 				frappe.set_route("Form", "Drheal Assessment Plan", r.message.assessment_plan);
 			}
 		});
