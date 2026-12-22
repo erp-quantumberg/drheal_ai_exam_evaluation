@@ -46,11 +46,12 @@ def get_model_paper_generator_data(employee_group=None, assessment_plan=None):
 @frappe.whitelist()
 def generate_model_papers(assessment_plan, syllabus_file=None, syllabus_files=None, paper_count=1, question_count=10,
 		duration_minutes=60, question_types=None, difficulty_distribution=None, question_type_counts=None,
-		question_type_marks=None):
+		question_type_marks=None, question_difficulties=None):
 	return model_paper_service.generate_model_papers(
 		assessment_plan, syllabus_file, paper_count, question_count,
 		duration_minutes, question_types, difficulty_distribution, question_type_counts, question_type_marks,
 		syllabus_files=syllabus_files,
+		question_difficulties=question_difficulties,
 	)
 
 

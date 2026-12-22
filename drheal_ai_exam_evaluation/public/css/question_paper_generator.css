@@ -30,3 +30,6 @@
 	.qpg-generate{margin-top:8px;padding:8px}
 	.qpg-feedback{min-height:12px;margin-top:4px}
 }
+
+.qpg-all-difficulty{display:grid;grid-template-columns:1fr 160px;align-items:center;gap:8px;margin:9px 0 6px;color:#4b3471;font-size:10px;font-weight:650}
+.qpg-all-difficulty select{height:30px;padding:3px 7px;border:1px solid #dcd3ea;border-radius:6px;background:#fff;color:#34254f;font-size:10px}

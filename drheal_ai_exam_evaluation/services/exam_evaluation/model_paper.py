@@ -87,6 +87,23 @@ def _difficulty_targets(question_count, distribution):
 	return values, targets
 
 
+def _normalize_question_difficulties(question_count, values):
+	values = _json_arg(values, "Per-question difficulty") or {}
+	if not isinstance(values, dict):
+		frappe.throw("Per-question difficulty selections must be an object.")
+	result = {}
+	levels = {name.casefold(): name for name in DIFFICULTIES}
+	for raw_number, raw_level in values.items():
+		number = str(raw_number).strip()
+		if not number.isdigit() or not 1 <= int(number) <= question_count:
+			frappe.throw(f"Question difficulty selection has an invalid question number: {number}.")
+		level = levels.get(str(raw_level).strip().casefold())
+		if not level:
+			frappe.throw(f"Question {number} difficulty must be Easy, Medium, or Hard.")
+		result[str(int(number))] = level
+	return result
+
+
 def _number_ranges(numbers):
 	if not numbers:
 		return ""
@@ -130,7 +147,7 @@ def get_generator_dashboard(employee_group=None, assessment_plan=None):
 
 def generate_model_papers(assessment_plan, syllabus_file=None, paper_count=1, question_count=10,
 		duration_minutes=60, question_types=None, difficulty_distribution=None, question_type_counts=None,
-		question_type_marks=None, syllabus_files=None):
+		question_type_marks=None, syllabus_files=None, question_difficulties=None):
 	_require_generator_role()
 	plan = check_doc(frappe.get_doc("Drheal Assessment Plan", assessment_plan), "read")
 	if not plan.employee_group:
@@ -195,6 +212,7 @@ def generate_model_papers(assessment_plan, syllabus_file=None, paper_count=1, qu
 	if not isinstance(difficulty_distribution, dict):
 		frappe.throw("Difficulty distribution must be an object.")
 	difficulty_percentages, difficulty_targets = _difficulty_targets(question_count, difficulty_distribution)
+	question_difficulties = _normalize_question_difficulties(question_count, question_difficulties)
 	for file_url in syllabus_files:
 		file_doc = get_file_document(file_url)
 		syllabus_data = file_doc.get_content()
@@ -210,6 +228,7 @@ def generate_model_papers(assessment_plan, syllabus_file=None, paper_count=1, qu
 		"question_type_marks": type_marks,
 		"difficulty_percentages": difficulty_percentages,
 		"difficulty_targets": difficulty_targets,
+		"question_difficulties": question_difficulties,
 		"paper_count": paper_count,
 		"syllabus_files": syllabus_files,
 	}
@@ -227,7 +246,7 @@ def generate_model_papers(assessment_plan, syllabus_file=None, paper_count=1, qu
 			"total_marks": total_marks,
 			"duration_minutes": duration_minutes,
 			"question_count": question_count,
-			"question_types": json.dumps({"counts": type_counts, "marks_each": type_marks, "syllabus_files": syllabus_files}),
+			"question_types": json.dumps({"counts": type_counts, "marks_each": type_marks, "syllabus_files": syllabus_files, "question_difficulties": question_difficulties}),
 			"difficulty_distribution": json.dumps(difficulty_percentages),
 		}).insert(ignore_permissions=True)
 		job_id = f"drheal_model_paper_{uuid.uuid4().hex}"
@@ -269,6 +288,7 @@ def retry_model_paper_generation(paper_name):
 		"question_type_marks": marks,
 		"difficulty_percentages": percentages,
 		"difficulty_targets": targets,
+		"question_difficulties": distribution.get("question_difficulties") or {},
 		"syllabus_files": distribution.get("syllabus_files") or [paper.source_syllabus],
 	}
 	job_id = f"drheal_model_paper_{uuid.uuid4().hex}"
@@ -471,15 +491,39 @@ def _html_to_pdf(html):
 	return pdf_data
 
 
+def _question_answer_space(q):
+	"""Provide handwriting room proportional to question type and marks."""
+	kind = str(q.get("question_type") or "").strip().casefold()
+	marks = max(1, cint(math.ceil(flt(q.get("maximum_marks")))))
+	if "multiple choice" in kind or kind == "mcq" or "fill" in kind:
+		line_count = 2
+	elif "numerical" in kind or "application" in kind:
+		line_count = max(6, min(24, marks * 2))
+	elif "long" in kind or "essay" in kind:
+		line_count = max(7, min(28, math.ceil(marks * 2.2)))
+	elif "short" in kind:
+		line_count = max(3, min(14, math.ceil(marks * 1.7 + 1)))
+	else:
+		line_count = max(3, min(20, marks * 2))
+	lines = "".join('<div class="answer-line"></div>' for _ in range(line_count))
+	question_text = str(q.get("question_text") or "")
+	needs_diagram = bool(q.get("diagram")) or bool(re.search(r"\b(draw|sketch|illustrate|diagram|label|plot)\b", question_text, re.IGNORECASE))
+	drawing_space = '<div class="drawing-space"><small>Diagram / working space</small></div>' if needs_diagram else ""
+	return f'<div class="answer-space">{drawing_space}{lines}</div>'
+
+
 def _model_paper_pdf(paper, questions):
 	question_html = []
 	for q in questions:
 		diagram = q.get("diagram") or ""
 		diagram_html = f'<pre class="diagram">{escape(str(diagram))}</pre>' if diagram else ""
+		difficulty = escape(str(q.get("difficulty") or "Medium"))
+		answer_space = _question_answer_space(q)
 		question_html.append(
 			f'<div class="question"><p class="question-text"><b>{escape(str(q["question_number"]))}.</b> '
-			f'{escape(str(q["question_text"]))} <span class="marks">[{flt(q["maximum_marks"]):g} marks]</span></p>'
-			f'{diagram_html}</div>'
+			f'{escape(str(q["question_text"]))} <span class="marks">[{flt(q["maximum_marks"]):g} marks]</span> '
+			f'<span class="difficulty difficulty-{difficulty.casefold()}">{difficulty}</span></p>'
+			f'{diagram_html}{answer_space}</div>'
 		)
 	question_html = "".join(question_html)
 	html = f"""<!doctype html>
@@ -494,6 +538,12 @@ h1 {{ margin: 0 0 5px; text-align: center; font-size: 19pt; }}
 .question-text {{ margin: 0; }}
 .diagram {{ margin: 8px 0 0; padding: 8px; border: 1px solid #aaa; background: #fafafa; font: 8pt monospace; white-space: pre-wrap; }}
 .marks {{ white-space: nowrap; font-size: 10pt; }}
+.difficulty {{ display: inline-block; margin-left: 5px; padding: 1px 5px; border: 1px solid #888; border-radius: 8px; font-size: 8pt; }}
+.difficulty-easy {{ color: #176b35; }} .difficulty-medium {{ color: #8a5a00; }} .difficulty-hard {{ color: #a52a2a; }}
+.answer-space {{ margin: 7px 0 0 16px; }}
+.answer-line {{ height: 18pt; border-bottom: 0.6px solid #c7c7c7; }}
+.drawing-space {{ position: relative; height: 92pt; margin: 7px 0; border: 0.7px solid #aaa; }}
+.drawing-space small {{ position: absolute; top: 3px; right: 5px; color: #888; font-size: 7pt; }}
 </style></head><body>
 <h1>{escape(str(paper.paper_title or 'Employee Assessment'))}</h1>
 <div class="subtitle">Employee Assessment Question Paper</div>
@@ -644,7 +694,18 @@ def process_model_paper_record(paper_name, processing_job_id=None, configuration
 		percentages = configuration.get("difficulty_percentages") or json.loads(paper.difficulty_distribution or "{}")
 		targets = configuration.get("difficulty_targets") or _difficulty_targets(paper.question_count, percentages)[1]
 		type_sequence = [name for name, count in type_counts.items() for _ in range(cint(count))]
-		difficulty_sequence = [name for name in DIFFICULTIES for _ in range(cint(targets.get(name)))]
+		question_difficulties = _normalize_question_difficulties(
+			cint(paper.question_count), configuration.get("question_difficulties") or stored_distribution.get("question_difficulties") or {}
+		)
+		if question_difficulties:
+			automatic_targets = _difficulty_targets(cint(paper.question_count) - len(question_difficulties), percentages)[1]
+			automatic_sequence = [name for name in DIFFICULTIES for _ in range(cint(automatic_targets.get(name)))]
+			random.Random(f"{paper.name}:{paper.paper_number}:auto-difficulty").shuffle(automatic_sequence)
+			automatic_iter = iter(automatic_sequence)
+			difficulty_sequence = [question_difficulties.get(str(index + 1)) or next(automatic_iter) for index in range(cint(paper.question_count))]
+		else:
+			difficulty_sequence = [name for name in DIFFICULTIES for _ in range(cint(targets.get(name)))]
+			random.Random(f"{paper.name}:{paper.paper_number}").shuffle(difficulty_sequence)
 		if len(type_sequence) != cint(paper.question_count) or len(difficulty_sequence) != cint(paper.question_count):
 			raise ProviderError("The question-type or difficulty distribution does not match the configured question count.")
 		random.Random(f"{paper.name}:{paper.paper_number}").shuffle(difficulty_sequence)

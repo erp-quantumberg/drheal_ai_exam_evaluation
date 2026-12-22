@@ -8,7 +8,7 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 		<div class="qpg-grid"><div class="qpg-left-column"><section class="qpg-card qpg-upload-card"><h2>⇧ ${__("Upload Syllabus")}</h2><button class="qpg-dropzone"><span>☁</span><b>${__("Drag & drop or choose a syllabus")}</b><small>${__("PDF, DOCX or TXT · searchable documents")}</small></button><div class="qpg-file"></div></section>
 			<section class="qpg-card qpg-topics-card"><div class="qpg-topics-heading"><h2>✦ ${__("Extracted Topics (AI)")}</h2><span class="qpg-topic-count"></span></div><div class="qpg-topics"></div></section></div>
 		<section class="qpg-card qpg-config-card"><h2>⚙ ${__("Question Paper Configuration")}</h2><div class="qpg-controls"></div><div class="qpg-distribution"><div class="qpg-section-title"><h3>✧ ${__("Marks Distribution")}</h3><span class="qpg-question-total"></span></div><p class="qpg-mark-hint">${__("Changing question counts adjusts marks each to match the selected Assessment Plan total. You can edit marks each afterward.")}</p><div class="qpg-type-rows"></div><div class="qpg-distribution-summary"><span>${__("Total Questions")}: <b class="qpg-question-count"></b></span><strong>${__("Total Marks")}: <b class="qpg-marks-total"></b> / <b class="qpg-target-marks"></b></strong></div></div>
-			<div class="qpg-difficulty"><div class="qpg-section-title"><h3>◒ ${__("Difficulty Distribution")}</h3><span class="qpg-difficulty-total"></span></div><div class="qpg-difficulty-bar"><i></i><i></i><i></i></div><div class="qpg-difficulty-inputs"></div></div>
+			<div class="qpg-difficulty"><div class="qpg-section-title"><h3>◒ ${__("Difficulty Distribution")}</h3><span class="qpg-difficulty-total"></span></div><div class="qpg-difficulty-bar"><i></i><i></i><i></i></div><div class="qpg-difficulty-inputs"></div><label class="qpg-all-difficulty">${__("Difficulty for this paper")}<select class="qpg-all-difficulty-select"><option value="">${__("Use percentage mix")}</option><option value="Easy">${__("Easy")}</option><option value="Medium">${__("Medium")}</option><option value="Hard">${__("Hard")}</option></select></label></div>
 			<button class="btn btn-primary qpg-generate">✦ ${__("Generate Question Papers")}</button><div class="qpg-feedback" aria-live="polite"></div></section>
 			<aside class="qpg-side"><section class="qpg-card qpg-preview-card"><h2>▤ ${__("Generation Preview")}</h2><div class="qpg-preview"></div></section><section class="qpg-card qpg-recent-card"><div class="qpg-recent-heading"><h2>▤ ${__("Recent Question Papers")}</h2><button class="btn btn-link qpg-refresh">${__("Refresh")}</button></div><div class="qpg-recent"></div></section></aside>
 		</div>
@@ -26,7 +26,7 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 		employeeGroup: "", assessmentPlan: "", syllabuses: [], syllabusTopics: {}, topics: [], topicStatus: "empty",
 		paperCount: 5, duration: 120, typeCounts: Object.fromEntries(typeRows.map(item => [item.name, item.count])),
 		typeMarks: Object.fromEntries(typeRows.map(item => [item.name, item.marks])),
-		difficulty: { easy: 40, medium: 40, hard: 20 }, polling: false,
+		difficulty: { easy: 40, medium: 40, hard: 20 }, selectedDifficulty: "", polling: false,
 	};
 	const esc = value => frappe.utils.escape_html(value == null ? "" : String(value));
 	const api = (method, args = {}) => frappe.call({ method: `drheal_ai_exam_evaluation.services.exam_evaluation.api.${method}`, args });
@@ -177,6 +177,12 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 		root.find(".qpg-difficulty-bar i").each(function (index) { const level = ["easy", "medium", "hard"][index]; $(this).css("flex", Math.max(0, Number(state.difficulty[level]) || 0)); });
 		root.find(".qpg-difficulty-inputs").html(Object.entries(state.difficulty).map(([name, value]) => `<label class="qpg-difficulty-${name}"><span>${__(name[0].toUpperCase() + name.slice(1))}</span><input type="number" min="0" max="100" data-level="${name}" value="${esc(value)}"><b>%</b></label>`).join(""));
 		root.find(".qpg-difficulty-inputs input").on("input change", function () { state.difficulty[$(this).data("level")] = Number($(this).val()) || 0; renderDifficulty(); renderPreview(); });
+		root.find(".qpg-all-difficulty-select").val(state.selectedDifficulty);
+		root.find(".qpg-all-difficulty-select").on("change", function () {
+			const level = $(this).val();
+			state.selectedDifficulty = level;
+			renderPreview();
+		});
 	}
 
 	function renderPreview() {
@@ -201,7 +207,7 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 			<li class="${plan ? "ok" : "pending"}">${plan ? "✓" : "○"} ${plan ? esc(plan.employee_group) : __("Select an Employee Group and Assessment Plan")}</li>
 			<li class="${marksValid ? "ok" : "pending"}">${marksValid ? "✓" : "○"} ${__("Marks distribution")}: ${esc(marksConfigured)} / ${esc(marks)}${activeMarksValid ? "" : ` · ${__("Set positive marks for each selected type")}`}</li>
 			<li class="${questionCountValid ? "ok" : "pending"}">${questionCountValid ? "✓" : "○"} ${esc(questionCountLabel)}</li>
-			<li class="${totalDifficulty === 100 ? "ok" : "pending"}">${totalDifficulty === 100 ? "✓" : "○"} ${__("Difficulty mix")}: ${esc(state.difficulty.easy)}% / ${esc(state.difficulty.medium)}% / ${esc(state.difficulty.hard)}%</li></ul>`);
+			<li class="${totalDifficulty === 100 ? "ok" : "pending"}">${totalDifficulty === 100 ? "✓" : "○"} ${__("Difficulty mix")}: ${esc(state.difficulty.easy)}% / ${esc(state.difficulty.medium)}% / ${esc(state.difficulty.hard)}%${state.selectedDifficulty ? ` · ${__("All questions")}: ${esc(__(state.selectedDifficulty))}` : ""}</li></ul>`);
 		const ready = Boolean(plan && state.syllabuses.length && questionCountValid && activeMarksValid && durationValid && paperCountValid && Math.abs(marksConfigured - marks) <= 0.010001 && totalDifficulty === 100);
 		root.find(".qpg-generate").prop("disabled", !ready).text(`✦ ${__("Generate {0} Question Papers", [state.paperCount || 0])}`);
 	}
@@ -287,6 +293,9 @@ frappe.pages["drheal-question-paper-generator"].on_page_load = function (wrapper
 			question_types: JSON.stringify(Object.keys(counts)), question_type_counts: JSON.stringify(counts),
 			question_type_marks: JSON.stringify(Object.fromEntries(Object.keys(counts).map(type => [type, Number(state.typeMarks[type])]))),
 			difficulty_distribution: JSON.stringify(state.difficulty),
+			question_difficulties: JSON.stringify(state.selectedDifficulty
+				? Object.fromEntries(Array.from({length: count}, (_, index) => [String(index + 1), state.selectedDifficulty]))
+				: {}),
 		}).then(r => {
 			if (r.message?.status === "queued") {
 				feedback.text(__("Generation started for {0} paper(s). Status will update here.", [r.message.papers.length]));
